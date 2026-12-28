@@ -60,17 +60,22 @@ header {
   transform: skewX(10deg);
   transform-origin: left bottom;
 }
-/* на удар бочки название на мгновение окрашивается акцентом; меняется только opacity слоя */
-.logo-flash {
-  position: absolute;
-  inset: 0;
-  color: var(--accent);
-  opacity: 0;
-  will-change: opacity;
-  pointer-events: none;
-}
-
 .header-right { display: flex; align-items: center; gap: 2px; }
+
+/* Общие состояния компактных кнопок и поля имени пресета. */
+.preset, .icon-btn, .icon-sw, .preset-save input {
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--fg) 9%, transparent);
+}
+.preset:hover, .icon-btn:hover, .icon-sw:hover, .preset-save input:hover {
+  color: var(--fg);
+  background: color-mix(in srgb, var(--fg) 15%, transparent);
+}
+.preset.on, .icon-btn[aria-pressed="true"], .icon-sw:has(input:checked), button.icon-sw.on {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+}
 
 .icon-btn {
   display: grid;
@@ -78,15 +83,10 @@ header {
   width: 28px;
   height: 28px;
   padding: 0;
-  border: 0;
-  border-radius: 6px;
-  background: none;
   color: var(--muted);
   cursor: pointer;
   transition: color .1s, background .1s;
 }
-.icon-btn:hover { color: var(--fg); background: var(--panel); }
-.icon-btn[aria-pressed="true"] { color: var(--fg); }
 .icon-btn svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.400; }
 
 /* ---------- выключатели ---------- */
@@ -370,29 +370,26 @@ input[type=range]:focus-visible { outline-offset: 0; border-radius: 4px; }
 .presets { margin-top: 16px; }
 .preset-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
 .preset {
-  padding: 4px 12px;
-  border: 1px solid var(--muted);
-  border-radius: 999px;
-  background: none;
-  font-size: 13px;
+  min-height: 24px;
+  padding: 3px 10px;
+  font-size: 12px;
   color: var(--muted);
   cursor: pointer;
 }
 .preset.user { display: inline-flex; padding: 0; overflow: hidden; }
-.preset.user button, .preset.add { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
-.preset.user button:first-child { padding: 4px 4px 4px 12px; }
-.preset.user .del { padding: 4px 8px 4px 2px; opacity: .6; }
+.preset.user button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+.preset.user button:focus-visible { outline-offset: -2px; }
+.preset.user button:first-child { padding-block: 3px; padding-inline: 10px 4px; }
+.preset.user .del { padding-block: 3px; padding-inline: 2px 8px; opacity: .6; }
 .preset.user .del:hover { opacity: 1; }
-.preset.add { border: 1px dashed var(--muted); padding: 4px 12px; }
-.preset .ico { display: block; width: 16px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.300; stroke-linecap: round; stroke-linejoin: round; }
+.preset.add { min-width: 30px; }
+.preset .ico { display: block; width: 14px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.300; stroke-linecap: round; stroke-linejoin: round; }
 .preset .ico.solid { fill: currentColor; stroke: none; }
 .contents { display: contents; }
 .preset-save { display: flex; gap: 6px; margin-top: 6px; }
 .preset-save[hidden] { display: none; }
-.preset-save input { flex: 1; min-width: 0; padding: 4px 10px; font: inherit; font-size: 13px; color: var(--fg); background: none; border: 1px solid var(--muted); border-radius: 999px; }
-.preset-save input:focus { outline: none; border-color: var(--accent); }
-.preset:hover { color: var(--fg); border-color: var(--fg); }
-.preset.on { color: var(--accent); border-color: var(--accent); }
+.preset-save input { flex: 1; min-width: 0; padding: 3px 10px; font: inherit; font-size: 12px; color: var(--fg); }
+.preset-save input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 /* ---------- эффекты ---------- */
 .effects { margin-top: 16px; }
@@ -411,16 +408,14 @@ input[type=range]:focus-visible { outline-offset: 0; border-radius: 4px; }
 }
 .row.vinyl { grid-template-columns: 96px 1fr auto 32px; }
 /* переключатель-иконка (плавающий тон, винил-треск): горит, когда включён */
-.icon-sw { position: relative; display: grid; place-items: center; width: 28px; height: 22px; border: 1px solid var(--line); border-radius: 9px; color: var(--muted); cursor: pointer; }
+.icon-sw { position: relative; display: grid; place-items: center; width: 28px; height: 24px; color: var(--muted); cursor: pointer; }
 .icon-sw input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
-.icon-sw svg { width: 16px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.500; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
-.icon-sw:hover { color: var(--fg); }
-.icon-sw:has(input:checked) { color: var(--accent); border-color: var(--accent); }
+.icon-sw svg { width: 14px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.500; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
 .icon-sw:has(input:focus-visible) { outline: 2px solid var(--fg); outline-offset: 1px; }
 /* линия кнопок-выключателей (чопы, сбой, ровная громкость, реклама, сон) */
 .icon-row { display: flex; justify-content: space-between; gap: 8px; padding-top: 4px; }
-.icon-row .icon-sw { flex: 1; max-width: 52px; height: 28px; background: none; font: inherit; padding: 0; }
-.icon-row .icon-sw svg { width: 18px; height: 16px; }
+.icon-row .icon-sw { flex: 1; max-width: 48px; height: 26px; font: inherit; padding: 0; }
+.icon-row .icon-sw svg { width: 16px; height: 14px; }
 .sleep-n {
   position: absolute; top: -6px; inset-inline-end: -6px;
   min-width: 15px; height: 15px; padding: 0 3px; box-sizing: border-box;
@@ -429,7 +424,7 @@ input[type=range]:focus-visible { outline-offset: 0; border-radius: 4px; }
   pointer-events: none;
 }
 .sleep-n[hidden] { display: none; }
-button.icon-sw.on { color: var(--accent); border-color: var(--accent); }
+#glitch-n { font-size: 8px; letter-spacing: -.02em; } /* «x3» шире цифры таймера */
 .mode { display: inline-flex; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
 .mode button {
   padding: 1px 6px;
@@ -544,6 +539,7 @@ footer {
   gap: 2px 10px;
   margin: 0;
 }
+.keys:empty { display: none; }
 .keys dt { color: color-mix(in srgb, var(--fg) 75%, var(--bg)); }
 .keys dt.unset { color: var(--muted); }
 .keys dd { margin: 0; }
@@ -578,11 +574,13 @@ footer {
 #backdrop::after {
   content: "";
   position: absolute;
-  inset: -64px;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='6 0 0 0 -2.5 6 0 0 0 -2.5 6 0 0 0 -2.5 0 2.2 0 0 -.75'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+  inset: -42px;
+  /* Готовая плитка 128×128, восемь сдвигов в секунду. */
+  background: url("data:image/png;base64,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") repeat;
   opacity: .22;
   animation: grain .5s steps(1) infinite;
 }
+#app:not(.spinning) #backdrop::after, #backdrop:not(.on)::after { animation-play-state: paused; }
 @keyframes grain {
   0%   { transform: translate(0, 0); }
   25%  { transform: translate(-31px, 17px); }

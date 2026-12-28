@@ -1,12 +1,12 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <script src="shim.js?v=f77f59b223"></script>
+  <script src="shim.js?v=2e5fc2dd17"></script>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Screwify</title>
-  <link rel="stylesheet" href="panel.css?v=f77f59b223">
-  <link rel="stylesheet" href="demo.css?v=f77f59b223">
+  <link rel="stylesheet" href="panel.css?v=2e5fc2dd17">
+  <link rel="stylesheet" href="demo.css?v=2e5fc2dd17">
 </head>
 <body>
   <!-- Весь интерфейс внутри #app: его целиком переносим в окно поверх всех окон и обратно.
@@ -16,8 +16,7 @@
        лежит внутри #app, чтобы переезжать в мини-плеер вместе с ним -->
   <div id="backdrop" aria-hidden="true"></div>
   <header>
-    <!-- вторая надпись — акцентная копия: проступает на удар бочки (меняется только прозрачность) -->
-    <h1 class="logo" dir="ltr"><span class="logo-text">Screwify</span><span class="logo-flash" id="logo-flash" aria-hidden="true">Screwify</span></h1>
+    <h1 class="logo" dir="ltr"><span class="logo-text">Screwify</span></h1>
     <div class="header-right">
       <button id="share" class="icon-btn" type="button" data-i18n-title="share" data-i18n-aria="share">
         <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="12" cy="3.500" r="2"/><circle cx="4" cy="8" r="2"/><circle cx="12" cy="12.500" r="2"/><path d="M5.800 7l4.400-2.500M5.800 9l4.400 2.500"/></svg>
@@ -140,7 +139,7 @@
       <label class="name" for="noise" data-i18n="noise"></label>
       <span class="slider">
         <input type="range" id="noise" min="0" max="1" step="0.01">
-        <button class="fav" type="button" style="--p:.6" data-fav="noise" data-value="0.6" data-i18n-aria="favSet"><svg viewBox="0 0 12 11" aria-hidden="true"><path d="M6 10.300 1.300 5.700a2.900 2.900 0 0 1 4.100-4.100l.600.600.600-.600a2.900 2.900 0 0 1 4.100 4.100z"/></svg></button>
+        <button class="fav" type="button" style="--p:.3" data-fav="noise" data-value="0.3" data-i18n-aria="favSet"><svg viewBox="0 0 12 11" aria-hidden="true"><path d="M6 10.300 1.300 5.700a2.900 2.900 0 0 1 4.100-4.100l.600.600.600-.600a2.900 2.900 0 0 1 4.100 4.100z"/></svg></button>
       </span>
       <!-- винил-треск – кнопка-пластинка рядом с шумом: фиксированный тихий уровень, щелчки случайны -->
       <label class="icon-sw" data-i18n-title="vinylTip">
@@ -170,10 +169,11 @@
         <input type="checkbox" id="chop" data-i18n-aria="chop">
         <svg viewBox="0 0 16 14" aria-hidden="true"><path fill="currentColor" stroke-width=".6" fill-rule="evenodd" d="M10 1.400 13.900 3.700 9.100 9.800 7.200 8.600 5.900 7.100Z M10.400 2.500a.7.7 0 1 0 0 1.400.7.7 0 0 0 0-1.400Z"/><path fill="currentColor" stroke-width=".6" d="M5.500 7.800 6.700 9.200 4.600 11.300 4 12.700 2.800 12.900 2 11.500Z"/></svg>
       </label>
-      <label class="icon-sw" data-i18n-name="glitch" data-i18n-title="glitchTip">
-        <input type="checkbox" id="glitch" data-i18n-aria="glitch">
+      <!-- сбой в три ступени, как таймер сна: каждое нажатие – чаще (x1, x2, x3), четвёртое выключает -->
+      <button id="glitch" class="icon-sw" type="button" data-i18n-name="glitch" data-i18n-title="glitchTip" data-i18n-aria="glitch">
         <svg viewBox="0 0 16 14" aria-hidden="true"><circle cx="8" cy="7" r="5"/><path d="M5.400 5.300l1.400 1.400M6.800 5.300 5.400 6.700M9.200 5.300l1.400 1.400M10.600 5.300 9.200 6.700M5.600 9c1.400 1.200 3.400 1.200 4.800 0M.5 4.500h2.300M13.200 9.500h2.300"/></svg>
-      </label>
+        <span class="sleep-n" id="glitch-n" dir="ltr" hidden></span>
+      </button>
       <label class="icon-sw" data-i18n-name="level" data-i18n-title="levelHint">
         <input type="checkbox" id="level" data-i18n-aria="level">
         <svg viewBox="0 0 16 14" aria-hidden="true"><path d="M2 4.500v5M4.500 6v2M7 4.500v5M9.500 2.500v9M12 4.500v5M14.500 6v2"/></svg>
@@ -216,9 +216,9 @@
     <button id="popin" class="text-btn" type="button"></button>
   </div>
 
-  <script src="defaults.js?v=f77f59b223"></script>
-  <script src="i18n.js?v=f77f59b223"></script>
-  <script src="panel.js?v=f77f59b223"></script>
-  <script src="demo.js?v=f77f59b223"></script>
+  <script src="defaults.js?v=2e5fc2dd17"></script>
+  <script src="i18n.js?v=2e5fc2dd17"></script>
+  <script src="panel.js?v=2e5fc2dd17"></script>
+  <script src="demo.js?v=2e5fc2dd17"></script>
 </body>
 </html>

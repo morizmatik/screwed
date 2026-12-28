@@ -3,11 +3,11 @@ const SCREWED_DEFAULTS = {
   speed: 0.8,    // базовая скорость (на шкале отмечена сердечком — так звучит удачнее всего); тон всегда падает вместе с ней, как на пластинке
   chewAmt: 0.15, // жевание плёнки, 0..1 (0 — выключено); 15% тоже отмечены сердечком
   tone: 0.4,     // «тёмный» lowpass, 0..1; 40% отмечены сердечком
-  noise: 0.6,    // шум эфира: редкие «потери волны» с шипением и треском, 0..1 (0 — выключено); 60% — сердечко
+  noise: 0.3,    // шум эфира: редкие «потери волны» с шипением и треском, 0..1 (0 — выключено); 30% — сердечко
   reverb: 0.1,   // реверб, 0..1 (0 — выключен); 10% — сердечко, как в пресете «по умолчанию» (решение автора)
   wall: 0,       // «из-за стены», 0..1 (0 — выключен); по умолчанию выключен, пока автор не послушал
   vinyl: false,  // винил-треск: редкие щелчки и шелест поверхности пластинки, фиксированный тихий уровень; по умолчанию выключен, пока автор не послушал
-  glitch: 0,     // сбой: редкие микро-повторы, как у старой плёнки, 0 или 1 (кнопка: включённый сбой – максимум); по умолчанию выключен, пока автор не послушал
+  glitch: 0,     // сбой: редкие микро-повторы, как у старой плёнки; кнопка в три ступени – 0, x1 (0.34), x2 (0.67), x3 (1), см. SCREWED_GLITCH_LEVELS; по умолчанию выключен, пока автор не послушал
   adSkip: false, // перемотка рекламы: пока в плеере идёт реклама, она крутится на максимальной скорости без звука; выключена, пока автор не проверил на живом YouTube
   chop: false,   // чопы и эхо в ритм: включены или нет
   drift: true,   // плавающий тон: тембр медленно и случайно гуляет, как скорость у жевания
@@ -43,11 +43,11 @@ const SCREWED_DEFAULTS = {
 // Пресет – набор значений всех ручек эффекта (не трогает сайты и язык), применяется одним действием.
 // i18n – ключ названия в i18n.js. Активным считается пресет, у которого все значения совпали с текущими.
 const SCREWED_PRESETS = [
-  { id: 'default', i18n: 'presetHeart', desc: 'presetDescHeart', icon: 'heart', values: { speed: 0.8, chewAmt: 0.15, tone: 0.4, noise: 0.6, reverb: 0.1, wall: 0, vinyl: false, glitch: 0, chop: false, drift: true } },
+  { id: 'default', i18n: 'presetHeart', desc: 'presetDescHeart', icon: 'heart', values: { speed: 0.8, chewAmt: 0.15, tone: 0.4, noise: 0.3, reverb: 0.1, wall: 0, vinyl: false, glitch: 0, chop: false, drift: true } },
   { id: 'radio', i18n: 'presetRadio', desc: 'presetDescRadio', icon: 'radio', values: { speed: 1, chewAmt: 0.1, tone: 0.7, noise: 0.8, reverb: 0, wall: 0, vinyl: false, glitch: 0, chop: false, drift: false } },
   { id: 'tape', i18n: 'presetTape', desc: 'presetDescTape', icon: 'tape', values: { speed: 0.9, chewAmt: 0.5, tone: 0.5, noise: 0.3, reverb: 0.15, wall: 0, vinyl: false, glitch: 0, chop: false, drift: true } },
   { id: 'chopped', i18n: 'presetChop', desc: 'presetDescChop', values: { speed: 0.7, chewAmt: 0, tone: 0, noise: 0, reverb: 0, wall: 0, vinyl: false, glitch: 0, chop: true, drift: false } },
-  { id: 'glitch', i18n: 'presetGlitch', desc: 'presetDescGlitch', icon: 'glitch', values: { speed: 0.75, chewAmt: 0.1, tone: 0.8, noise: 0.6, reverb: 0, wall: 0, vinyl: false, glitch: 1, chop: true, drift: false } },
+  { id: 'glitch', i18n: 'presetGlitch', desc: 'presetDescGlitch', icon: 'glitch', values: { speed: 0.75, chewAmt: 0.1, tone: 0.8, noise: 0.6, reverb: 0, wall: 0, vinyl: false, glitch: 0.67, chop: true, drift: false } },
   { id: 'slowed', i18n: 'presetSlowed', desc: 'presetDescSlowed', values: { speed: 0.8, chewAmt: 0, tone: 0.4, noise: 0, reverb: 0.4, wall: 0, vinyl: false, glitch: 0, chop: false, drift: false } },
   { id: 'background', i18n: 'presetBackground', desc: 'presetDescBg', values: { speed: 0.8, chewAmt: 0.2, tone: 1, noise: 0.5, reverb: 0.1, wall: 0, vinyl: false, glitch: 0, chop: false, drift: true } },
   { id: 'dream', i18n: 'presetDream', desc: 'presetDescDream', values: { speed: 0.8, chewAmt: 0.05, tone: 0.9, noise: 0.3, reverb: 0.9, wall: 0, vinyl: false, glitch: 0, chop: false, drift: true } },
@@ -113,6 +113,13 @@ function screwedSitesWith(sites, site, on) {
 // а если у страницы уже есть своя часть после #, — обычным параметром ?screwed=.
 const SCREWED_PARAM = 'screwed';
 
+// Сбой – кнопка в три ступени, как таймер сна: выкл → x1 → x2 → x3 → выкл. В хранилище и в ссылке – доля 0..1
+// с двумя знаками (ссылка пишет проценты, 0.34 и 0.67 возвращаются из неё точно). Любое старое значение
+// (ползунок до 0.17, кнопка «вкл = 1» до этой версии) – ближайшая ступень: прежний включённый сбой – x3.
+const SCREWED_GLITCH_LEVELS = [0, 0.34, 0.67, 1];
+const screwedGlitchLevel = v => (!(v > 0) ? 0 : v < 0.5 ? 1 : v < 0.84 ? 2 : 3);
+const screwedGlitchSnap = v => SCREWED_GLITCH_LEVELS[screwedGlitchLevel(v)];
+
 function screwedShareCode(s) {
   const p = v => Math.round(v * 100);
   return `s${p(s.speed)}-c${p(s.chewAmt)}-t${p(s.tone)}-w${s.drift ? 1 : 0}-n${p(s.noise)}${s.reverb > 0 ? `-r${p(s.reverb)}` : ''}${s.glitch > 0 ? `-g${p(s.glitch)}` : ''}${s.chop ? '-d1' : ''}`;
@@ -135,7 +142,7 @@ function screwedParseCode(code) {
     if (m[1] === 'w') out.drift = n > 0;
     if (m[1] === 'n') out.noise = Math.min(1, n / 100);
     if (m[1] === 'r') out.reverb = Math.min(1, n / 100);
-    if (m[1] === 'g') out.glitch = Math.min(1, n / 100);
+    if (m[1] === 'g') out.glitch = screwedGlitchSnap(n / 100);
   }
   return 'speed' in out ? out : null;
 }
@@ -159,16 +166,16 @@ function screwedShareUrl(pageUrl, s) {
   return u.href;
 }
 
-// Страница-прослойка (папка site/): у кого расширения нет, тот увидит на ней трек, настройки
-// и кнопку установки; у кого есть — сразу попадёт на трек. Адрес трека и название идут после #,
-// то есть на сервер не отправляются. Страница живёт в отдельном публичном репозитории
-// morizmatik/screwed (GitHub Pages). С пустым адресом ссылка ведёт прямо на сайт.
+// Сайт (папка apps/site/, публичный репозиторий morizmatik/screwed, GitHub Pages). Ссылка «Поделиться» ведёт
+// на <сайт>/<язык>/#to=…: языковая страница даёт превью ссылки, корень перебрасывает на страницу расширения
+// extension/. У кого расширения нет, тот увидит там трек, настройки и кнопку установки; у кого есть – сразу
+// попадёт на трек. Адрес трека и название идут после #, то есть на сервер не отправляются.
+// Старые ссылки без языка (<сайт>/#to=…) продолжают работать. С пустым адресом ссылка ведёт прямо на сайт.
 const SCREWED_LANDING = 'https://screwify.space/';
 
-// У каждого языка, кроме английского, свой адрес (…/screwed/ru/): превью ссылки в мессенджерах
-// берётся из разметки страницы, и так оно выходит на языке отправителя. Саму страницу
-// получатель всё равно увидит на языке своего браузера.
-const SCREWED_LANDING_LANGS = ['ru', 'zh', 'es', 'ar', 'fr'];
+// У каждого языка свой адрес (…/ru/, …/en/): превью ссылки в мессенджерах берётся из разметки
+// страницы, и так оно выходит на языке отправителя (в корне сайта теперь главная со своим превью).
+const SCREWED_LANDING_LANGS = ['en', 'ru', 'zh', 'es', 'ar', 'fr'];
 
 function screwedLandingUrl(shareUrl, track, lang) {
   if (!SCREWED_LANDING) return shareUrl;
@@ -178,9 +185,14 @@ function screwedLandingUrl(shareUrl, track, lang) {
   return `${SCREWED_LANDING}${dir}#${params}`;
 }
 
-// открыта ли сейчас страница-прослойка
+// открыта ли сейчас страница сайта, которой нужна метка установленного расширения:
+// корень (через него идут ссылки «Поделиться») или страница расширения extension/; ?… и #… не важны
 function screwedIsLanding(href) {
-  return !!SCREWED_LANDING && href.split('#')[0] === SCREWED_LANDING;
+  if (!SCREWED_LANDING) return false;
+  let u;
+  try { u = new URL(href); } catch (e) { return false; }
+  const page = u.origin + u.pathname;
+  return page === SCREWED_LANDING || page === SCREWED_LANDING + 'extension/';
 }
 
 // настройки из адреса или null
@@ -202,4 +214,65 @@ function screwedMigrate() {
     const stale = Object.keys(old);
     if (stale.length) chrome.storage.local.remove(stale);
   });
+}
+
+// Протокол расширения. В MAIN нет доступа к defaults.js, строки там сверяет тест.
+const SCREWED_MSG = Object.freeze({
+  whoami: 'screwed:whoami', ping: 'screwed:ping', control: 'screwed:control',
+  preview: 'screwed:preview', settings: 'screwed:settings', config: 'screwed:config',
+  hello: 'screwed:hello', status: 'screwed:status', statusRequest: 'screwed:status-request',
+  monitor: 'screwed:monitor', glitch: 'screwed:glitch', presence: 'screwed:presence',
+  presenceRequest: 'screwed:presence-request', frameLeft: 'screwed:frame-left',
+  panelClosed: 'screwed:panel-closed',
+});
+const SCREWED_RANGES = Object.freeze(['speed', 'chewAmt', 'tone', 'noise', 'wall', 'reverb']);
+
+function screwedValidControl(cmd) {
+  switch (cmd.action) {
+    case 'seek': return Number.isFinite(cmd.time) && cmd.time >= 0;
+    case 'scratch-move': return Number.isFinite(cmd.time) || Number.isFinite(cmd.delta);
+    case 'toggle': case 'pause': case 'next': case 'prev':
+    case 'scratch-start': case 'scratch-end': case 'subscribe': return true;
+    default: return false;
+  }
+}
+
+function screwedValidPreview(patch) {
+  if (!patch || typeof patch !== 'object' || Array.isArray(patch)) return false;
+  const keys = Object.keys(patch);
+  return keys.length > 0 && keys.every(key => {
+    const n = patch[key];
+    return SCREWED_RANGES.includes(key) && Number.isFinite(n) &&
+      (key === 'speed' ? n >= 0.3 && n <= 1.5 : n >= 0 && n <= 1);
+  });
+}
+
+function screwedValidStatus(m) {
+  return Number.isInteger(m.media) && m.media >= 0 &&
+    Number.isInteger(m.playing) && m.playing >= 0 && m.playing <= m.media &&
+    (m.rate === null || Number.isFinite(m.rate)) &&
+    (m.meta == null || (typeof m.meta === 'object' &&
+      ['title', 'artist', 'artwork'].every(k => m.meta[k] == null || typeof m.meta[k] === 'string')));
+}
+
+function screwedValidMonitor(m) {
+  return typeof m.paused === 'boolean' && Number.isFinite(m.t) && Number.isFinite(m.rate) &&
+    (m.d === null || Number.isFinite(m.d)) && (!m.scratching || Number.isFinite(m.shift)) &&
+    (m.kick == null || Number.isFinite(m.kick)) &&
+    Array.isArray(m.peaks) && m.peaks.every(Number.isFinite);
+}
+
+// Отладка включается только вручную. В журнал идут фиксированные коды без данных страницы.
+function screwedDiagnostics(component, onChange) {
+  let enabled = false;
+  function set(value) {
+    if (enabled === (value === true)) return;
+    enabled = value === true;
+    onChange?.(enabled);
+  }
+  chrome.storage.local.get({ debug: false }, saved => set(saved.debug));
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === 'local' && changes.debug) set(changes.debug.newValue);
+  });
+  return code => { if (enabled) console.warn('[Screwify]', component, code); };
 }
