@@ -888,6 +888,30 @@ async function copyLink() {
   setTimeout(() => { btn.textContent = t('copy'); }, 2500);
 }
 
+// Готовим каталог заранее, оставляя переход обычной ссылкой.
+function prepareApps() {
+  const url = $('apps').href;
+  if (HTMLScriptElement.supports?.('speculationrules')) {
+    const rules = document.createElement('script');
+    rules.type = 'speculationrules';
+    rules.textContent = JSON.stringify({ prerender: [{ urls: [url], eagerness: 'immediate' }] });
+    document.head.append(rules);
+    return;
+  }
+  for (const href of [url, 'scenes.js']) {
+    const hint = document.createElement('link');
+    hint.href = href;
+    hint.rel = 'prefetch';
+    if (hint.relList.supports('prefetch')) document.head.append(hint);
+    else fetch(href, { priority: 'low' }).catch(() => {});
+  }
+}
+const connection = navigator.connection;
+if (!link && !connection?.saveData && !/2g/.test(connection?.effectiveType)) {
+  if (document.prerendering) document.addEventListener('prerenderingchange', prepareApps, { once: true });
+  else prepareApps();
+}
+
 // ссылку поменяли в адресной строке, не перезагружая страницу
 addEventListener('hashchange', () => location.reload());
 </script>

@@ -16,6 +16,8 @@
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="../icon.svg" type="image/svg+xml">
+<link rel="preload" href="../scenes.js" as="script">
+<link rel="preload" href="../feedback.js" as="script">
 <link rel="stylesheet" href="../extension/panel/palette.css">
 <style>
 /* Главная: все приложения Screwify на одном экране, без прокрутки.
@@ -607,7 +609,10 @@ $('lang').addEventListener('change', e => {
   applyLang(true);
 });
 for (const ev of ['pointerenter', 'pointerdown', 'focus']) $('lang').addEventListener(ev, warmLangs, { once: true });
-if (!lean) addEventListener('load', () => idle(warmLangs, 4000), { once: true });
+// До открытия каталога нужны только обложки текущего языка.
+const readyEvent = document.prerendering ? 'prerenderingchange' : 'load';
+const readyTarget = document.prerendering ? document : window;
+if (!lean) readyTarget.addEventListener(readyEvent, () => idle(warmLangs, 4000), { once: true });
 
 // линза на наведённой обложке: едва заметное медленное колыхание и мягкость, каждый раз чуть другие;
 // плавно нарастает и уходит. Только с мышью и без «уменьшить движение».
@@ -737,7 +742,7 @@ if (matchMedia('(hover: hover)').matches && !matchMedia('(prefers-reduced-motion
       for (const e of entries) if (e.isIntersecting) { io.unobserve(e.target); queue.push(e.target); }
       if (!busy) next();
     }, { threshold: 0.6 });
-    addEventListener('load', () => setTimeout(() => links.forEach(a => io.observe(a)), 1000), { once: true });
+    readyTarget.addEventListener(readyEvent, () => setTimeout(() => links.forEach(a => io.observe(a)), 1000), { once: true });
   }
 }
 
