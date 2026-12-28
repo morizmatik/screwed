@@ -1,0 +1,799 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0f0f0f">
+<title>Screwify</title>
+<meta name="description" content="Free tools for sound and video: Screwify for Chrome, Beatcut, Mixtake, Lab and Polar. Everything runs on your device.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Screwify – tools for sound and video">
+<meta property="og:description" content="Screwify for Chrome, Beatcut, Mixtake, Lab and Polar. Free, everything runs on your device.">
+<meta property="og:url" content="https://screwify.space/apps/">
+<meta property="og:image" content="https://screwify.space/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../extension/panel/palette.css">
+<style>
+/* Главная: все приложения Screwify на одном экране, без прокрутки.
+   Цвета – из палитры расширения (extension/panel/palette.css), один гротеск, акцент – только знак и стрелки.
+   Отступы кратны 4px. Данные приложений и поддержки – в APPS и SUPPORT ниже. */
+:root {
+  --bg: #0f0f0f;
+  --raise: #1a1a1a;
+  --ink: var(--c-ink, #E8E6E0);
+  --soft: var(--c-fg, #BDBBB5);
+  --muted: var(--c-muted, #8f8c86);
+  --accent: var(--c-accent, #EC90A7);
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+* { box-sizing: border-box; }
+::selection { background: var(--accent); color: #151515; }
+[hidden] { display: none !important; }
+/* фон-анимация главной (scenes.js) – под страницей, на весь экран */
+.scenes-bg { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; }
+@media (prefers-reduced-motion: no-preference) { .scenes-bg { animation: bg-in 1.2s ease; } }
+@keyframes bg-in { from { opacity: 0; } }
+/* под канвасом и вместо него (без WebGL) – тёплые размытые пятна в той же палитре; канвас непрозрачный и их закрывает */
+html {
+  background:
+    radial-gradient(70% 45% at 18% 8%, rgba(236, 144, 167, .13), transparent 70%),
+    radial-gradient(60% 40% at 92% 62%, rgba(250, 158, 77, .09), transparent 70%),
+    radial-gradient(80% 50% at 40% 105%, rgba(184, 76, 46, .10), transparent 70%),
+    var(--bg);
+  background-attachment: fixed;
+}
+body {
+  margin: 0;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: transparent;
+  color: var(--ink);
+  font: 16px/1.5 var(--font);
+  -webkit-font-smoothing: antialiased;
+}
+header, main, footer { width: 100%; max-width: 760px; margin: 0 auto; padding-inline: 24px; }
+a { color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
+
+header { padding-top: 28px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.wordmark { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; }
+.wordmark span { font-size: 22px; font-weight: 800; line-height: 1; letter-spacing: -.035em; transform: skewX(10deg); }
+.lang { font: inherit; font-size: 14px; color: var(--soft); background: transparent; border: 0; border-radius: 8px; padding: 8px 12px; min-height: 40px; margin-inline-end: -12px; cursor: pointer; }
+.lang:hover { color: var(--ink); }
+
+main { flex: 1; display: flex; flex-direction: column; justify-content: center; padding-block: 40px; overflow-x: clip; /* края повёрнутого веера не дают прокрутки вбок */ }
+h1 { margin: 0; font-size: clamp(34px, 6vw, 52px); line-height: 1.04; font-weight: 800; letter-spacing: -.035em; white-space: pre-line; text-wrap: balance; }
+.sub { margin: 12px 0 0; color: var(--muted); font-size: 16px; }
+:lang(ar) h1 { line-height: 1.3; letter-spacing: 0; }
+:lang(zh) h1 { letter-spacing: 0; }
+
+/* приложения – сетка мини-обложек (те же картинки, что Telegram показывает у ссылки).
+   Название уже на обложке; платформа – бейджем в углу; описание – на чёрной подложке, которая
+   выезжает от начала строки при наведении. Где навести нельзя (сенсорные экраны) – описание под обложкой. */
+.apps { list-style: none; margin: clamp(16px, 3.5vh, 36px) 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(12px, 2vh, 20px) 16px; }
+.app { position: relative; display: block; text-decoration: none; border-radius: 12px; }
+.app:focus-visible { outline-offset: 4px; }
+.cover {
+  position: relative;
+  display: block;
+  aspect-ratio: 1200 / 630;
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--raise);
+  box-shadow: 0 0 0 1px rgba(255,255,255,.08);
+  transition: box-shadow .3s ease;
+}
+.cover img { display: block; width: 100%; height: 100%; object-fit: cover; }
+/* обложка другого языка проявляется поверх прежней (index.html: setCover) */
+.cover img.next { position: absolute; inset: 0; opacity: 0; transition: opacity .45s ease; }
+.cover img.next.in { opacity: 1; }
+.badge {
+  position: absolute; z-index: 2;
+  inset-block-start: 8px; inset-inline-end: 8px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(0,0,0,.62);
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+  color: var(--ink);
+  font-size: 11px; font-weight: 600; line-height: 1.3; letter-spacing: .01em;
+  white-space: nowrap;
+}
+/* подложка лежит ровно на обложке (она – соседний элемент, чтобы на сенсорных уйти под неё) */
+.desc {
+  position: absolute; inset-block-start: 0; inset-inline: 0; z-index: 1;
+  aspect-ratio: 1200 / 630;
+  border-radius: 10px;
+  box-sizing: border-box;
+  overflow: hidden;
+  display: flex; align-items: flex-end;
+  margin: 0; padding: 10px 12px;
+  background: rgba(0,0,0,.86);
+  color: var(--ink);
+  font-size: 13px; line-height: 1.35;
+  text-wrap: pretty;
+  opacity: 0;
+  transition: opacity .3s ease;
+}
+.app:hover .desc, .app:focus-visible .desc { opacity: 1; }
+.app:hover .cover, .app.on .cover { box-shadow: 0 0 0 1px rgba(255,255,255,.3); }
+.app.soon img { filter: grayscale(.4); opacity: .6; }
+.app.soon .badge { color: var(--accent); }
+/* с мышью платформа появляется только при наведении – светлой плашкой, хорошо видной на затемнении */
+@media (hover: hover) {
+  /* платформа появляется чуть позже описания и слегка «всплывает»; исчезает сразу */
+  .badge {
+    background: var(--ink); color: #151515;
+    -webkit-backdrop-filter: none; backdrop-filter: none;
+    opacity: 0; transform: translateY(3px);
+    transition: opacity .2s ease, transform .2s ease;
+  }
+  .app.soon .badge { background: var(--accent); color: #151515; }
+  .app:hover .badge, .app:focus-visible .badge { opacity: 1; transform: none; transition: opacity .4s ease .22s, transform .5s cubic-bezier(.2,.7,.2,1) .22s; }
+  /* линза: обложка за затемнением едва колышется, как через старое стекло (SVG-фильтр #lens, чуть разное
+     на каждое наведение), тёплая и приглушённая – главное здесь описание; слабый блик идёт за курсором */
+  .cover img { transition: transform .8s cubic-bezier(.2,.7,.2,1); }
+  .app.lensing .cover img { filter: url(#lens) sepia(.18) saturate(.85) brightness(.88); transform: scale(1.05); }
+  .desc {
+    background:
+      radial-gradient(circle at var(--mx, 50%) var(--my, 40%), rgba(255, 226, 196, .07), transparent 45%),
+      linear-gradient(to top, rgba(12, 9, 7, .94) 0%, rgba(12, 9, 7, .76) 45%, rgba(12, 9, 7, .5) 100%);
+    /* размытие обложки под затемнением – браузерное, ровное; проявляется вместе с затемнением */
+    -webkit-backdrop-filter: blur(2.5px) saturate(.9); backdrop-filter: blur(2.5px) saturate(.9);
+  }
+}
+@media (hover: none) {
+  .desc {
+    position: static; aspect-ratio: auto; border-radius: 0;
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden;
+    padding: 0; margin-top: 6px; background: none; opacity: 1; transition: none;
+    color: #b3afa8; font-size: 12px;
+    /* фон-анимация лежит прямо под описанием – тень держит текст читаемым на светлых пятнах */
+    text-shadow: 0 1px 2px rgba(0,0,0,.7), 0 0 10px rgba(0,0,0,.5);
+  }
+}
+
+/* превью выбранного приложения – только на широком экране, справа от списка */
+.preview { display: none; }
+@media (min-width: 1180px) and (min-height: 600px) {
+  header, main, footer { max-width: 1320px; }
+  header { padding-top: 20px; }
+  /* слева заголовок и две крупные карточки в ряд: ширина колонки – от высоты окна, чтобы три ряда влезли без прокрутки */
+  main { display: grid; grid-template-columns: minmax(0, min(600px, calc((100dvh - 390px) / 3 / 0.525 * 2 + 28px))) minmax(0, 1fr); align-items: center; column-gap: clamp(40px, 4vw, 72px); padding-block: 16px; }
+  h1 { font-size: clamp(32px, 3.2vw, 44px); }
+  .apps { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  /* карточки висят над фоном: стеклянная рамка размывает и чуть подсвечивает фон под собой, снизу – тень */
+  .app {
+    padding: 6px;
+    border-radius: 16px;
+    background: rgba(255, 236, 214, .035);
+    -webkit-backdrop-filter: blur(16px) saturate(1.35); backdrop-filter: blur(16px) saturate(1.35);
+    box-shadow: inset 0 1px 0 rgba(255, 240, 225, .08), 0 0 0 1px rgba(255, 236, 214, .06), 0 22px 50px -10px rgba(0, 0, 0, .55);
+    transition: background-color .4s ease, box-shadow .4s ease;
+  }
+  .app:hover, .app.on { background: rgba(255, 236, 214, .07); box-shadow: inset 0 1px 0 rgba(255, 240, 225, .12), 0 0 0 1px rgba(255, 236, 214, .14), 0 26px 60px -10px rgba(0, 0, 0, .6); }
+  .cover { box-shadow: none; }
+  .app:hover .cover, .app.on .cover { box-shadow: none; }
+  .desc { inset-block-start: 6px; inset-inline: 6px; }
+  .badge { inset-block-start: 14px; inset-inline-end: 14px; }
+  .desc { font-size: 15px; padding: 12px 14px; }
+  /* справа – место акцента: сама рамка пустая, анимации (scenes.js) рисуются фоном на весь экран –
+     здесь резко, дальше всё размытее и тише */
+  .preview {
+    display: block;
+    position: relative;
+    margin: 0;
+    aspect-ratio: 16 / 10;
+    max-height: calc(100dvh - 200px);
+  }
+}
+
+footer { padding-bottom: 20px; font-size: 13px; color: var(--muted); }
+.links { display: flex; flex-wrap: wrap; align-items: center; gap: 0 20px; }
+.links a, .links button { display: inline-block; padding-block: 10px; padding-inline: 0; /* у кнопки свой отступ – иначе подвал не по краю колонки */ color: var(--muted); text-decoration: none; font: inherit; background: none; border: 0; cursor: pointer; }
+.links a:hover, .links button:hover { color: var(--ink); }
+.links .support { color: var(--soft); }
+.links .support::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); margin-inline-end: 8px; vertical-align: middle; }
+.links .write { color: var(--soft); }
+.links .end { margin-inline-start: auto; display: flex; gap: 0 20px; }
+.about { margin: 0; font-size: 12px; line-height: 1.5; max-width: 52em; text-wrap: pretty; }
+/* на десктопе места хватает – одной строкой */
+@media (min-width: 900px) { .about { max-width: none; } }
+.about a { color: var(--soft); }
+
+/* поддержка – листок поверх страницы */
+dialog {
+  width: min(440px, calc(100vw - 32px));
+  padding: 28px;
+  border: 0;
+  border-radius: 20px;
+  background: #1a1a1a;
+  color: var(--ink);
+  box-shadow: 0 24px 80px rgba(0,0,0,.6);
+}
+dialog::backdrop { background: rgba(8,8,8,.72); backdrop-filter: blur(6px); }
+dialog h2 { margin: 0; padding-inline-end: 24px; line-height: 1.2; font-size: 22px; font-weight: 800; letter-spacing: -.02em; }
+dialog p { margin: 10px 0 0; color: var(--soft); font-size: 15px; text-wrap: pretty; }
+.costs { list-style: none; margin: 20px 0 0; padding: 0; font-size: 15px; }
+.costs li { display: flex; justify-content: space-between; gap: 16px; padding-block: 6px; color: var(--soft); }
+.costs li span:last-child { color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.meter { margin-top: 16px; height: 6px; border-radius: 3px; background: #2a2a2a; overflow: hidden; }
+.meter i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: 3px; }
+.covered { margin-top: 8px !important; font-size: 13px !important; color: var(--muted) !important; }
+.pay { display: grid; gap: 8px; margin-top: 20px; }
+.pay a { display: block; text-align: center; padding: 12px 16px; border-radius: 12px; background: #262626; text-decoration: none; font-weight: 600; font-size: 15px; }
+.pay a:first-child { background: var(--accent); color: #151515; }
+.pay a:hover { filter: brightness(1.08); }
+.close { position: absolute; inset-block-start: 12px; inset-inline-end: 12px; width: 36px; height: 36px; border: 0; border-radius: 50%; background: transparent; color: var(--muted); font-size: 22px; line-height: 1; cursor: pointer; }
+.close:hover { color: var(--ink); background: #262626; }
+
+/* телефон: всё на одном экране даже у 375×667 */
+@media (max-width: 560px) {
+  header, main, footer { padding-inline: 16px; }
+  header { padding-top: 8px; }
+  main { padding-block: 8px 12px; }
+  h1 { font-size: 29px; }
+  .sub { font-size: 14px; margin-top: 6px; }
+  .apps { margin-top: 18px; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 12px; }
+  .cover { border-radius: 8px; }
+  .desc { border-radius: 8px; }
+  .badge { inset-block-start: 6px; inset-inline-end: 6px; padding: 2px 7px; font-size: 11px; }
+  footer { padding-bottom: 10px; }
+  .links { gap: 0 16px; }
+  .links a, .links button { padding-block: 6px; }
+  .links .end { margin-inline-start: 0; gap: 0 16px; }
+  .about { font-size: 11px; }
+}
+@media (max-height: 800px) and (min-width: 561px) {
+  header { padding-top: 14px; }
+  main { padding-block: 8px; }
+  h1 { font-size: clamp(32px, 5.6vh, 46px); }
+  .sub { margin-top: 6px; }
+  footer { padding-bottom: 10px; }
+  .links a, .links button { padding-block: 6px; }
+}
+@media (max-height: 640px) and (min-width: 561px) {
+  h1 { font-size: 30px; }
+  .sub { font-size: 14px; }
+  .about { font-size: 11px; }
+}
+/* сенсорный невысокий экран: описания под обложками – ужимаем всё остальное */
+@media (hover: none) and (max-width: 560px) and (max-height: 700px) {
+  header { padding-top: 4px; }
+  main { padding-block: 4px 8px; }
+  h1 { font-size: 25px; }
+  .sub { font-size: 13px; margin-top: 4px; }
+  .apps { margin-top: 12px; gap: 10px 10px; }
+  .desc { font-size: 11px !important; line-height: 1.3; margin-top: 4px !important; }
+  .links a, .links button { padding-block: 4px; }
+  .about { font-size: 11px; line-height: 1.35; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<header>
+  <!-- без диска: диск – знак расширения Screwify (он на первой карточке), шапка – бренд всего семейства -->
+  <a class="wordmark" href="../" dir="ltr" aria-label="Screwify"><span>Screwify</span></a>
+  <select class="lang" id="lang" dir="ltr" aria-label="Language">
+    <option value="en">English</option>
+    <option value="ru">Русский</option>
+    <option value="zh">中文</option>
+    <option value="es">Español</option>
+    <option value="ar">العربية</option>
+    <option value="fr">Français</option>
+  </select>
+</header>
+
+<main>
+  <div class="col">
+    <h1 id="title">Tools for sound
+and video.</h1>
+    <p class="sub" id="sub">Free. Everything runs on your device.</p>
+    <ul class="apps" id="apps"></ul>
+  </div>
+  <figure class="preview" id="preview" aria-hidden="true"></figure>
+</main>
+
+<footer>
+  <div class="links">
+    <button class="support" id="support" type="button" hidden>Support</button>
+    <button class="write" id="write" type="button" hidden>Feedback</button>
+    <nav class="end" dir="ltr" aria-label="Screwify">
+      <a href="https://t.me/screwify" target="_blank" rel="noopener">Telegram</a>
+      <a href="https://www.youtube.com/@screwify" target="_blank" rel="noopener">YouTube</a>
+      <a href="https://www.instagram.com/screwified" target="_blank" rel="noopener">Instagram</a>
+      <a href="https://vk.ru/screwify" target="_blank" rel="noopener">VK</a>
+    </nav>
+  </div>
+  <p class="about"><span id="about">Screwify posts its own clips to YouTube and uses the YouTube Data API only to upload them.</span>
+    <a href="../privacy/" id="privacy-link">Privacy Policy</a> · <a href="../terms/" id="terms-link">Terms of Service</a></p>
+</footer>
+
+<!-- линза для наведённой обложки: мягкое широкое смещение, как через старое стекло;
+     числа меняет скрипт при каждом наведении (размытие – backdrop-filter у .desc) -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <filter id="lens" x="-4%" y="-4%" width="108%" height="108%" color-interpolation-filters="sRGB">
+    <feTurbulence id="lens-noise" type="fractalNoise" baseFrequency="0.006 0.008" numOctaves="1" seed="1" result="n"/>
+    <feDisplacementMap id="lens-disp" in="SourceGraphic" in2="n" scale="0" xChannelSelector="R" yChannelSelector="G" result="d"/>
+  </filter>
+</svg>
+
+<dialog id="sheet" aria-labelledby="s-title">
+  <button class="close" id="s-close" type="button" aria-label="Close">×</button>
+  <h2 id="s-title"></h2>
+  <p id="s-lead"></p>
+  <ul class="costs" id="s-costs"></ul>
+  <div class="meter" aria-hidden="true"><i id="s-meter"></i></div>
+  <p class="covered" id="s-covered"></p>
+  <div class="pay" id="s-pay"></div>
+</dialog>
+
+<script src="../scenes.js"></script>
+<script src="../feedback.js"></script>
+<script>
+'use strict';
+
+// Worker формы «Обратная связь» (libs/feedback): пересылает сообщения в Telegram
+const FEEDBACK_URL = 'https://audio-feedback.screwify.workers.dev';
+
+// ---------- приложения ----------
+// soon: true – ссылки нет, приглушено, метка «скоро»; beta: true – в бейдже «· beta» (приложение ещё дорабатывается)
+const APPS = [
+  { id: 'screwify', name: 'Screwify', href: '../', tag: 'Chrome' },
+  { id: 'beatcut', name: 'Beatcut', href: 'https://cut.screwify.space/', tag: 'web', beta: true },
+  { id: 'mixtake', name: 'Mixtake', href: 'https://mix.screwify.space/', tag: 'web', beta: true },
+  { id: 'lab', name: 'Lab', href: 'https://lab.screwify.space/', tag: 'web', beta: true },
+  { id: 'polar', name: 'Polar', tag: 'macOS', soon: true },
+];
+
+// Мини-обложки в списке: covers/<app>/<язык>.jpg (600×315, собирает tools/covers.sh) – те же картинки,
+// что Telegram показывает у ссылки на приложение. Языки – какие есть у самих приложений.
+const COVERS = {
+  screwify: ['en', 'ru', 'zh', 'es', 'ar', 'fr'],
+  beatcut: ['ru', 'en'],
+  mixtake: ['ru', 'en'],
+  lab: ['ru', 'en'],
+  polar: ['en'],
+};
+
+
+// ---------- поддержка ----------
+// Пока links пуст, кнопки «Поддержать» нет. tools – на что уходят деньги, в долларах в месяц;
+// covered – сколько собрано за текущий месяц (правится руками). Посмотреть листок с примером: ?support=preview
+const SUPPORT = {
+  tools: [],      // { name: 'Claude', usd: 100 }
+  covered: 0,
+  links: [],      // { label: 'Boosty', href: 'https://boosty.to/…' } – первая кнопка акцентная
+};
+const SUPPORT_PREVIEW = {
+  tools: [{ name: 'Claude', usd: 100 }, { name: 'Hosting & domain', usd: 5 }, { name: 'Apple Developer', usd: 8 }],
+  covered: 42,
+  links: [{ label: 'Boosty', href: '#' }, { label: 'Ko-fi', href: '#' }],
+};
+
+// ---------- тексты ----------
+// Одинаковый набор ключей во всех шести языках; короткое тире «–», в китайском – запятая.
+const TEXT = {
+  en: {
+    title: 'Tools for sound\nand video.',
+    sub: 'Free. Everything runs on your device.',
+    screwify: 'Slow down music and video in Chrome, like a record.',
+    beatcut: 'Cut and slow video to the beat, export mp4.',
+    mixtake: 'Check a mix before release: loudness, spectrum, groove.',
+    lab: 'An interactive handbook on audio processing.',
+    polar: 'Video clips played as MIDI notes in Logic Pro.',
+    web: 'Web',
+    soon: 'Soon',
+    support: 'Support',
+    about: 'Screwify posts its own clips to YouTube and uses the YouTube Data API only to upload them.',
+    privacy: 'Privacy Policy',
+    terms: 'Terms of Service',
+    sTitle: 'Help pay for the tools',
+    sLead: 'Everything here is free and ad-free. It’s built with paid services – if something came in handy, you can cover part of the bill.',
+    perMonth: '{sum} / mo',
+    covered: 'This month: {covered} of {total} covered',
+    close: 'Close',
+  },
+  ru: {
+    title: 'Инструменты\nдля звука и видео.',
+    sub: 'Бесплатно. Всё работает на вашем устройстве.',
+    screwify: 'Замедляет музыку и видео в Chrome, как пластинку.',
+    beatcut: 'Режет и замедляет видео под бит, экспорт в mp4.',
+    mixtake: 'Проверка микса перед релизом: громкость, спектр, грув.',
+    lab: 'Интерактивный справочник по обработке звука.',
+    polar: 'Кусочки видео играются MIDI-нотами в Logic Pro.',
+    web: 'Веб',
+    soon: 'Скоро',
+    support: 'Поддержать',
+    about: 'Screwify выкладывает свои ролики на YouTube и использует YouTube Data API только для их загрузки.',
+    privacy: 'Политика конфиденциальности',
+    terms: 'Условия использования',
+    sTitle: 'Помогите оплатить инструменты',
+    sLead: 'Всё здесь бесплатно и без рекламы. Сделано это на платных сервисах – если что-то пригодилось, можно оплатить часть счёта.',
+    perMonth: '{sum} / мес',
+    covered: 'В этом месяце покрыто {covered} из {total}',
+    close: 'Закрыть',
+  },
+  zh: {
+    title: '声音与视频的\n小工具',
+    sub: '免费，全部在你的设备上运行。',
+    screwify: '在 Chrome 里像唱片一样放慢音乐和视频。',
+    beatcut: '按节拍剪切并放慢视频，导出 mp4。',
+    mixtake: '发行前检查混音：响度、频谱、律动。',
+    lab: '交互式音频处理手册。',
+    polar: '在 Logic Pro 里用 MIDI 音符演奏视频片段。',
+    web: '网页',
+    soon: '即将推出',
+    support: '支持',
+    about: 'Screwify 会把自己的视频发布到 YouTube，YouTube Data API 仅用于上传这些视频。',
+    privacy: '隐私政策',
+    terms: '服务条款',
+    sTitle: '帮忙支付工具费用',
+    sLead: '这里的一切都免费、无广告。它们依靠付费服务制作，如果对你有用，可以帮忙分担一部分费用。',
+    perMonth: '{sum}/月',
+    covered: '本月已支付 {covered}，共 {total}',
+    close: '关闭',
+  },
+  es: {
+    title: 'Herramientas\npara sonido y vídeo.',
+    sub: 'Gratis. Todo funciona en tu dispositivo.',
+    screwify: 'Ralentiza música y vídeo en Chrome, como un disco.',
+    beatcut: 'Corta y ralentiza vídeo al ritmo, exporta mp4.',
+    mixtake: 'Revisa una mezcla antes de publicarla: volumen, espectro, groove.',
+    lab: 'Un manual interactivo de procesamiento de audio.',
+    polar: 'Fragmentos de vídeo tocados como notas MIDI en Logic Pro.',
+    web: 'Web',
+    soon: 'Pronto',
+    support: 'Apoyar',
+    about: 'Screwify publica sus propios vídeos en YouTube y usa la YouTube Data API solo para subirlos.',
+    privacy: 'Política de privacidad',
+    terms: 'Términos del servicio',
+    sTitle: 'Ayuda a pagar las herramientas',
+    sLead: 'Todo aquí es gratis y sin anuncios. Está hecho con servicios de pago – si algo te sirvió, puedes cubrir parte de la factura.',
+    perMonth: '{sum} / mes',
+    covered: 'Este mes: {covered} de {total} cubiertos',
+    close: 'Cerrar',
+  },
+  ar: {
+    title: 'أدوات للصوت\nوالفيديو',
+    sub: 'مجانية. كل شيء يعمل على جهازك.',
+    screwify: 'يبطّئ الموسيقى والفيديو في Chrome مثل أسطوانة.',
+    beatcut: 'يقصّ الفيديو ويبطّئه على الإيقاع ويصدّره بصيغة mp4.',
+    mixtake: 'يفحص المزج قبل الإصدار: الجهارة والطيف والإيقاع.',
+    lab: 'دليل تفاعلي لمعالجة الصوت.',
+    polar: 'مقاطع فيديو تُعزف كنغمات MIDI في Logic Pro.',
+    web: 'ويب',
+    soon: 'قريبًا',
+    support: 'ادعم',
+    about: 'ينشر Screwify مقاطعه الخاصة على YouTube ويستخدم YouTube Data API لرفعها فقط.',
+    privacy: 'سياسة الخصوصية',
+    terms: 'شروط الخدمة',
+    sTitle: 'ساعد في دفع تكاليف الأدوات',
+    sLead: 'كل شيء هنا مجاني وبلا إعلانات. صُنع بخدمات مدفوعة – إن أفادك شيء منه، يمكنك تغطية جزء من الفاتورة.',
+    perMonth: '{sum} شهريًا',
+    covered: 'هذا الشهر: تمت تغطية {covered} من {total}',
+    close: 'إغلاق',
+  },
+  fr: {
+    title: 'Des outils pour\nle son et la vidéo.',
+    sub: 'Gratuit. Tout fonctionne sur votre appareil.',
+    screwify: 'Ralentit musique et vidéo dans Chrome, comme un vinyle.',
+    beatcut: 'Découpe et ralentit la vidéo au rythme, export mp4.',
+    mixtake: 'Vérifie un mix avant sa sortie : volume, spectre, groove.',
+    lab: 'Un manuel interactif de traitement du son.',
+    polar: 'Des extraits vidéo joués comme notes MIDI dans Logic Pro.',
+    web: 'Web',
+    soon: 'Bientôt',
+    support: 'Soutenir',
+    about: 'Screwify publie ses propres vidéos sur YouTube et n’utilise l’API YouTube Data que pour les mettre en ligne.',
+    privacy: 'Politique de confidentialité',
+    terms: 'Conditions d’utilisation',
+    sTitle: 'Aidez à payer les outils',
+    sLead: 'Tout ici est gratuit et sans publicité. C’est fait avec des services payants – si quelque chose vous a servi, vous pouvez régler une partie de la facture.',
+    perMonth: '{sum} / mois',
+    covered: 'Ce mois-ci : {covered} sur {total} couverts',
+    close: 'Fermer',
+  },
+};
+
+// Язык – как на странице расширения: ?lang=xx, затем выбор в переключателе (общий ключ), затем браузер.
+// Переключатель меняет язык на месте, без перезагрузки: фон не начинается заново, обложки подменяются плавно.
+const preferred = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || ''];
+let saved = '';
+try { saved = localStorage.getItem('screwify-lang') || ''; } catch (e) {}
+const asked = new URLSearchParams(location.search).get('lang') || '';
+let lang = [asked, saved, ...preferred.map(l => l.toLowerCase().split('-')[0])].find(l => l in TEXT) || 'en';
+const t = (key, vars = {}) => TEXT[lang][key].replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m));
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+
+// сеть: экономия трафика или медленная связь – ничего не грузим заранее, только по явному намерению
+const conn = navigator.connection || {};
+const lean = !!conn.saveData || /2g/.test(conn.effectiveType || '');
+const idle = (fn, timeout = 2000) => (window.requestIdleCallback ? requestIdleCallback(fn, { timeout }) : setTimeout(fn, 300));
+
+// картинка на нужном языке; нет такой – английская, нет и её – первая из списка
+const pickLang = (dir, langs = [], l = lang) => `${dir}/${langs.includes(l) ? l : langs.includes('en') ? 'en' : langs[0]}.jpg`;
+
+// список приложений: карточки строятся один раз, тексты и обложки ставит applyLang()
+$('apps').replaceChildren(...APPS.map(app => {
+  const li = el('li');
+  const row = el(app.soon ? 'div' : 'a', 'app' + (app.soon ? ' soon' : ''));
+  if (!app.soon) {
+    row.href = app.href;
+    if (/^https?:/.test(app.href)) row.rel = 'noopener';
+  }
+  const cover = el('span', 'cover');
+  const img = el('img');
+  img.alt = '';
+  img.decoding = 'async';
+  cover.append(img);
+  // бейдж – соседом обложки и подложки, поверх обеих (у поднятой обложки свой слой, внутри неё он ушёл бы под подложку)
+  row.append(cover, el('span', 'desc'), el('span', 'badge'));
+  row.dataset.app = app.id;
+  li.append(row);
+  return li;
+}));
+
+// обложка другого языка: старая остаётся на месте, новая грузится и декодируется в стороне и проявляется поверх
+// (никакого пустого прямоугольника); при быстрой смене языков побеждает последний
+function setCover(cover, src, fade) {
+  if (cover.dataset.src === src) return;
+  cover.dataset.src = src;
+  const old = cover.querySelector('img');
+  if (!fade || !old || !old.complete || !old.naturalWidth) { old.src = src; return; }
+  const next = el('img', 'next');
+  next.alt = '';
+  next.src = src;
+  const show = () => {
+    if (cover.dataset.src !== src) return;
+    cover.append(next);
+    next.getBoundingClientRect();
+    next.classList.add('in');
+    setTimeout(() => {
+      if (cover.dataset.src !== src) return;
+      for (const i of cover.querySelectorAll('img')) if (i !== next) i.remove();
+      next.className = '';
+    }, 500);
+  };
+  (next.decode ? next.decode() : Promise.resolve()).then(show, show);
+}
+
+// обложки остальных языков – в кэш браузера заранее (в простое или когда рука потянулась к переключателю)
+const warmed = new Set();
+function warmLangs() {
+  for (const l of Object.keys(TEXT)) for (const app of APPS) {
+    const src = pickLang(`../covers/${app.id}`, COVERS[app.id], l);
+    if (warmed.has(src)) continue;
+    warmed.add(src);
+    const i = new Image();
+    i.decoding = 'async';
+    i.src = src;
+  }
+}
+
+let feedbackBtn = null;
+function applyLang(fade) {
+  document.documentElement.lang = lang === 'zh' ? 'zh-CN' : lang;
+  document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+  $('lang').value = lang;
+  $('title').textContent = t('title');
+  $('sub').textContent = t('sub');
+  $('about').textContent = t('about');
+  $('privacy-link').textContent = t('privacy');
+  $('terms-link').textContent = t('terms');
+  if (window.Feedback) $('write').textContent = Feedback.TEXTS[lang].title;
+  for (const row of document.querySelectorAll('.app')) {
+    const app = APPS.find(a => a.id === row.dataset.app);
+    const platform = app.tag === 'web' ? t('web') : app.tag;
+    row.querySelector('.badge').textContent = app.soon ? `${app.tag} · ${t('soon')}` : app.beta ? `${platform} · beta` : platform;
+    row.querySelector('.desc').textContent = t(app.id);
+    row.setAttribute('aria-label', `${app.name} – ${t(app.id)}`);
+    setCover(row.querySelector('.cover'), pickLang(`../covers/${app.id}`, COVERS[app.id]), fade);
+  }
+  applySupport();
+}
+
+$('lang').addEventListener('change', e => {
+  lang = e.target.value in TEXT ? e.target.value : 'en';
+  try { localStorage.setItem('screwify-lang', lang); } catch (err) {}
+  const u = new URL(location.href);
+  if (u.searchParams.has('lang')) { u.searchParams.delete('lang'); history.replaceState(history.state, '', u.href); }
+  applyLang(true);
+});
+for (const ev of ['pointerenter', 'pointerdown', 'focus']) $('lang').addEventListener(ev, warmLangs, { once: true });
+if (!lean) addEventListener('load', () => idle(warmLangs, 4000), { once: true });
+
+// линза на наведённой обложке: едва заметное медленное колыхание и мягкость, каждый раз чуть другие;
+// плавно нарастает и уходит. Только с мышью и без «уменьшить движение».
+if (matchMedia('(hover: hover)').matches && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  const noise = $('lens-noise'), disp = $('lens-disp');
+  let card = null, raf = 0, amt = 0, goal = 0, p = null, t0 = 0, prev = 0;
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  const tick = now => {
+    const dt = Math.min(0.1, (now - (prev || now)) / 1000);
+    prev = now;
+    amt += (goal - amt) * (1 - Math.exp(-dt * (goal ? 2 : 3.5)));
+    const t = (now - t0) / 1000;
+    const fx = p.fx * (1 + 0.12 * Math.sin(t * p.sp)), fy = p.fy * (1 + 0.12 * Math.cos(t * p.sp * 0.8 + 1));
+    noise.setAttribute('baseFrequency', `${fx.toFixed(5)} ${fy.toFixed(5)}`);
+    disp.setAttribute('scale', (p.scale * amt).toFixed(2));
+    if (!goal && amt < 0.01) { card && card.classList.remove('lensing'); card = null; raf = 0; return; }
+    raf = requestAnimationFrame(tick);
+  };
+  for (const r of document.querySelectorAll('.app')) {
+    r.addEventListener('mouseenter', () => {
+      if (card && card !== r) card.classList.remove('lensing');
+      card = r; amt = 0; goal = 1; t0 = performance.now(); prev = 0;
+      p = { fx: rnd(0.004, 0.009), fy: rnd(0.005, 0.011), scale: rnd(7, 13), sp: rnd(0.25, 0.5) };
+      noise.setAttribute('seed', String(Math.floor(rnd(1, 999))));
+      r.classList.add('lensing');
+      if (!raf) raf = requestAnimationFrame(tick);
+    });
+    r.addEventListener('mouseleave', () => { if (card === r) goal = 0; });
+    r.addEventListener('mousemove', e => {
+      const b = r.getBoundingClientRect();
+      r.style.setProperty('--mx', `${((e.clientX - b.left) / b.width * 100).toFixed(1)}%`);
+      r.style.setProperty('--my', `${((e.clientY - b.top) / b.height * 100).toFixed(1)}%`);
+    });
+  }
+}
+
+// анимации (scenes.js) – фоном на весь экран. Широкий экран: резкая сцена в рамке справа, выбранная карточка
+// подсвечена. Узкий (телефон): лёгкий вариант – весь экран сильно размыт, низкое разрешение, 20 кадров в секунду.
+// Без WebGL – запасной CSS-фон (тёплые пятна на html).
+{
+  const wide = matchMedia('(min-width: 1180px) and (min-height: 600px)');
+  const rows = [...document.querySelectorAll('.app')];
+  let fx = null, current = '';
+  const pick = id => {
+    if (id === current) return;
+    current = id;
+    for (const r of rows) r.classList.toggle('on', r.dataset.app === id);
+    if (fx && wide.matches) fx.focus(id);
+  };
+  const sync = () => { if (fx) fx.focus(wide.matches ? current : ''); };
+  const mount = () => {
+    if (fx || !window.ScrewifyScenes) return;
+    fx = ScrewifyScenes.mount($('preview'), APPS.map(a => a.id), { lite: () => !wide.matches });
+    if (!fx) { document.documentElement.classList.add('no-gl'); return; }
+    sync();
+    fx.start();
+  };
+  // широкий – сразу; на телефоне – в простое, чтобы сборка шейдеров не мешала первой отрисовке
+  if (wide.matches) mount(); else idle(mount, 1500);
+  wide.addEventListener('change', sync);
+  // мышь, проходящая через карточки по пути, сцену не дёргает: меняем, только если задержалась;
+  // ушла с сетки – снова общий туман
+  let timer = 0;
+  const later = (id, ms) => { clearTimeout(timer); timer = setTimeout(() => pick(id), ms); };
+  for (const r of rows) {
+    // одна сцена уже выбрана – на соседнюю переключаемся, только если мышь задержалась подольше
+    r.addEventListener('mouseenter', () => later(r.dataset.app, current ? 280 : 160));
+    r.addEventListener('focus', () => { clearTimeout(timer); pick(r.dataset.app); });
+  }
+  $('apps').addEventListener('mouseleave', () => later('', 300));
+  $('apps').addEventListener('focusout', e => { if (!$('apps').contains(e.relatedTarget)) later('', 300); });
+}
+
+// ---------- быстрый переход в приложения ----------
+// Chrome и Edge: Speculation Rules. Своя страница расширения (/) – prerender: при наведении (~200 мс)
+// или нажатии она строится целиком в фоне и открывается мгновенно. Приложения на поддоменах – prefetch
+// (prerender чужого источника требует заголовка Supports-Loading-Mode, а GitHub Pages его не ставит).
+// Остальные браузеры: <link rel=prefetch> (Safari – обычный запрос в HTTP-кэш, у страниц max-age=600)
+// при наведении, фокусе, касании. Телефон: видимая карточка – в простое по одной, не все сразу;
+// при экономии трафика и на 2g – только по касанию.
+{
+  const links = [...document.querySelectorAll('a.app')];
+  const spec = !!(window.HTMLScriptElement && HTMLScriptElement.supports && HTMLScriptElement.supports('speculationrules'));
+  const touch = matchMedia('(hover: none)').matches;
+  const rules = obj => {
+    const s = document.createElement('script');
+    s.type = 'speculationrules';
+    s.textContent = JSON.stringify(obj);
+    document.head.append(s);
+  };
+  if (spec) rules({
+    prerender: [{ where: { and: [{ selector_matches: 'a.app' }, { href_matches: '/' }] }, eagerness: 'moderate' }],
+    prefetch: [{ where: { and: [{ selector_matches: 'a.app' }, { not: { href_matches: '/' } }] }, eagerness: 'moderate' }],
+  });
+  const done = new Set();
+  const canLink = document.createElement('link').relList.supports('prefetch');
+  const warm = a => {
+    if (done.has(a.href)) return;
+    done.add(a.href);
+    if (spec) { if (touch) rules({ prefetch: [{ urls: [a.href], eagerness: 'immediate' }] }); return; }
+    if (canLink) {
+      const l = document.createElement('link');
+      l.rel = 'prefetch';
+      l.href = a.href;
+      document.head.append(l);
+    } else fetch(a.href, { mode: 'no-cors', credentials: 'include', priority: 'low' }).catch(() => {});
+  };
+  for (const a of links) {
+    let hover = 0;
+    a.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') hover = setTimeout(() => warm(a), 80); });
+    a.addEventListener('pointerleave', () => clearTimeout(hover));
+    a.addEventListener('pointerdown', () => warm(a));
+    a.addEventListener('touchstart', () => warm(a), { passive: true });
+    a.addEventListener('focus', () => warm(a));
+  }
+  // телефон: карточка на экране – прогреваем её в простое, по одной за раз, с паузой
+  if (touch && !lean && 'IntersectionObserver' in window) {
+    const queue = [];
+    let busy = false;
+    const next = () => {
+      const a = queue.shift();
+      if (!a) { busy = false; return; }
+      busy = true;
+      idle(() => { warm(a); setTimeout(next, 1500); });
+    };
+    const io = new IntersectionObserver(entries => {
+      for (const e of entries) if (e.isIntersecting) { io.unobserve(e.target); queue.push(e.target); }
+      if (!busy) next();
+    }, { threshold: 0.6 });
+    addEventListener('load', () => setTimeout(() => links.forEach(a => io.observe(a)), 1000), { once: true });
+  }
+}
+
+// ---------- листок «Поддержать» ----------
+const support = new URLSearchParams(location.search).get('support') === 'preview' ? SUPPORT_PREVIEW : SUPPORT;
+function applySupport() {
+  if (!support.links.length) return;
+  const money = n => new Intl.NumberFormat(document.documentElement.lang, { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(n);
+  const total = support.tools.reduce((s, x) => s + x.usd, 0);
+  $('support').textContent = t('support');
+  $('s-title').textContent = t('sTitle');
+  $('s-lead').textContent = t('sLead');
+  $('s-close').setAttribute('aria-label', t('close'));
+  $('s-costs').replaceChildren(...support.tools.map(x => {
+    const li = el('li');
+    li.append(el('span', '', x.name), el('span', '', t('perMonth', { sum: money(x.usd) })));
+    return li;
+  }));
+  const shown = total > 0;
+  $('s-meter').parentElement.hidden = !shown;
+  $('s-covered').hidden = !shown;
+  if (shown) {
+    $('s-meter').style.width = `${Math.min(100, support.covered / total * 100)}%`;
+    $('s-covered').textContent = t('covered', { covered: money(support.covered), total: money(total) });
+  }
+}
+if (support.links.length) {
+  $('support').hidden = false;
+  $('s-pay').replaceChildren(...support.links.map(l => {
+    const a = el('a', '', l.label);
+    a.href = l.href;
+    a.target = '_blank';
+    a.rel = 'noopener';
+    return a;
+  }));
+  const sheet = $('sheet');
+  $('support').addEventListener('click', () => sheet.showModal());
+  $('s-close').addEventListener('click', () => sheet.close());
+  // щелчок мимо листка закрывает его (у самого листка поля – тоже dialog, поэтому по координатам)
+  sheet.addEventListener('click', e => {
+    const r = sheet.getBoundingClientRect();
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) sheet.close();
+  });
+}
+
+// ---------- «Обратная связь» ----------
+// Окно и отправка – feedback.js (копия /Users/Shared/Projects/libs/feedback/src/feedback.js). Окно создаётся
+// при первом открытии на текущем языке (своё на каждый язык). Сообщение уходит в Worker, тот пересылает
+// в Telegram и сам подписывает, откуда оно: «Главная» или «Screwify» по пути страницы.
+if (window.Feedback) {
+  const dialogs = {};
+  $('write').hidden = false;
+  $('write').addEventListener('click', () => (dialogs[lang] ||= Feedback.create({ url: FEEDBACK_URL, lang })).open());
+}
+
+applyLang(false);
+</script>
+</body>
+</html>
