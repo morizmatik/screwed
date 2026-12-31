@@ -1,17 +1,18 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <script src="shim.js?v=2e5fc2dd17"></script>
+  <script src="shim.js?v=390f7a889c"></script>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Screwify</title>
-  <link rel="stylesheet" href="panel.css?v=2e5fc2dd17">
-  <link rel="stylesheet" href="demo.css?v=2e5fc2dd17">
+  <link rel="stylesheet" href="panel.css?v=390f7a889c">
+  <link rel="stylesheet" href="demo.css?v=390f7a889c">
 </head>
 <body>
   <!-- Весь интерфейс внутри #app: его целиком переносим в окно поверх всех окон и обратно.
        Тексты подставляет panel.js из i18n.js по атрибутам data-i18n*. -->
   <div id="app">
+  <div id="panel-tooltip" role="tooltip" popover="manual"></div>
   <!-- обложка текущего трека: полоса внизу окна, градиент и зерно (panel.js: setCover);
        лежит внутри #app, чтобы переезжать в мини-плеер вместе с ним -->
   <div id="backdrop" aria-hidden="true"></div>
@@ -37,19 +38,13 @@
     <button id="restart" class="text-btn" type="button" data-i18n="restart"></button>
   </div>
 
-  <!-- что играет: кнопка «играть» и трек — одной строкой, под ними волна и перемотка -->
-  <section class="now" aria-live="polite">
-    <div class="track">
-      <button id="playpause" class="pp" type="button" data-i18n-aria="pause">
-        <svg class="icon-pause" viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="1.500" width="3" height="9" rx=".800"/><rect x="7" y="1.500" width="3" height="9" rx=".800"/></svg>
-        <svg class="icon-play" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.600v8.800c0 .400.400.600.700.400l6.600-4.400a.500.500 0 0 0 0-.800L3.700 1.200c-.300-.200-.700 0-.700.400z"/></svg>
-      </button>
-      <button id="prevtrack" class="skip" type="button" data-i18n-aria="prevTrack" data-i18n-title="prevTrack">
-        <svg viewBox="0 0 12 12" aria-hidden="true"><rect x="1.500" y="2" width="1.800" height="8" rx=".500"/><path d="M10.500 2.400v7.200c0 .400-.400.600-.700.400L4.500 6.400a.500.500 0 0 1 0-.800L9.800 2c.300-.200.700 0 .700.400z"/></svg>
-      </button>
-      <button id="nexttrack" class="skip" type="button" data-i18n-aria="nextTrack" data-i18n-title="nextTrack">
-        <svg viewBox="0 0 12 12" aria-hidden="true"><rect x="8.700" y="2" width="1.800" height="8" rx=".500"/><path d="M1.500 2.400v7.200c0 .400.400.600.700.400l5.300-3.600a.500.500 0 0 0 0-.800L2.200 2c-.300-.200-.700 0-.700.400z"/></svg>
-      </button>
+  <!-- Пластинка, трек и управление. Кнопки и время делят правую колонку. -->
+  <section class="now">
+    <div class="platter" aria-hidden="true">
+      <div class="record" id="record"><div class="label" id="label"></div></div>
+    </div>
+    <div class="track" aria-live="polite">
+      <canvas class="wave" id="wave" aria-hidden="true"></canvas>
       <div class="track-text">
         <div class="title" id="now-title"></div>
         <div class="now-row">
@@ -58,32 +53,29 @@
         </div>
       </div>
     </div>
-    <div class="note" id="now-note" hidden data-i18n="noMediaNote"></div>
-
-    <div class="wave">
-      <canvas id="wave" aria-hidden="true"></canvas>
-      <span class="wave-hint" id="wave-hint" hidden></span>
+    <div class="transport" dir="ltr">
+      <button id="prevtrack" class="skip" type="button" data-i18n-aria="prevTrack" data-i18n-title="prevTrack">
+        <svg viewBox="0 0 12 12" aria-hidden="true"><rect x="1.500" y="2" width="1.800" height="8" rx=".500"/><path d="M10.500 2.400v7.200c0 .400-.400.600-.700.400L4.500 6.400a.500.500 0 0 1 0-.800L9.800 2c.300-.200.700 0 .700.400z"/></svg>
+      </button>
+      <button id="playpause" class="pp" type="button" data-i18n-aria="pause">
+        <svg class="icon-pause" viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="1.500" width="3" height="9" rx=".800"/><rect x="7" y="1.500" width="3" height="9" rx=".800"/></svg>
+        <svg class="icon-play" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.600v8.800c0 .400.400.600.700.400l6.600-4.400a.500.500 0 0 0 0-.800L3.700 1.200c-.300-.200-.700 0-.700.400z"/></svg>
+      </button>
+      <button id="nexttrack" class="skip" type="button" data-i18n-aria="nextTrack" data-i18n-title="nextTrack">
+        <svg viewBox="0 0 12 12" aria-hidden="true"><rect x="8.700" y="2" width="1.800" height="8" rx=".500"/><path d="M1.500 2.400v7.200c0 .400.400.600.700.400l5.300-3.600a.500.500 0 0 0 0-.800L2.200 2c-.300-.200-.700 0-.700.400z"/></svg>
+      </button>
     </div>
     <div class="progress" id="progress" hidden>
       <input type="range" id="seek" min="0" max="1" step="0.1" value="0" data-i18n-aria="position">
-      <span class="time" id="time">0:00</span>
+      <span class="time" id="time" dir="ltr">--:-- / --:--</span>
     </div>
+    <div class="note" id="now-note" hidden data-i18n="noMediaNote"></div>
+    <span class="wave-hint" id="wave-hint" hidden></span>
   </section>
 
-  <!-- главный инструмент: пластинка (скретч), скорость и её ползунок — один контрол -->
   <section class="deck">
-    <div class="platter" aria-hidden="true">
-      <div class="record" id="record"><div class="label" id="label"></div></div>
-    </div>
+    <label for="speed" data-i18n="speed"></label>
     <div class="speed">
-      <div class="readout">
-        <output id="speed-out" class="digits" for="speed" dir="ltr"></output>
-        <div class="readout-text">
-          <label for="speed" data-i18n="speed"></label>
-          <!-- сдвиг тона: «−6,2 полутона» -->
-          <span class="sub"><span id="pitch-out"></span></span>
-        </div>
-      </div>
       <input type="range" id="speed" min="0.3" max="1.5" step="0.01">
       <div class="scale">
         <span style="--p:0" aria-hidden="true">30</span>
@@ -93,25 +85,85 @@
         <span style="--p:1" aria-hidden="true">150</span>
       </div>
     </div>
-  </section>
-
-  <!-- пресеты: одна кнопка ставит сразу все ручки (список – SCREWED_PRESETS в defaults.js) -->
-  <section class="presets">
-    <h2 class="group" data-i18n="presets"></h2>
-    <!-- свои пресеты идут в той же строке, что и готовые; «+» открывает поле имени -->
-    <div class="preset-row">
-      <span id="presets" class="contents"></span>
-      <span id="user-presets" class="contents"></span>
-    </div>
-    <form class="preset-save" id="preset-form" hidden>
-      <input id="preset-name" type="text" maxlength="16" autocomplete="off" data-i18n-placeholder="presetName">
-      <button type="submit" class="preset on">OK</button>
-    </form>
+    <output id="speed-out" class="digits" for="speed" dir="ltr"></output>
   </section>
 
   <!-- эффекты: ползунки (в нуле эффект выключен) и выключатели плавающего тона и чопов -->
   <main id="controls" class="effects">
-    <h2 class="group" data-i18n="effects"></h2>
+    <div class="effect-heading" id="effect-heading">
+      <div id="preset-browser" role="group" data-i18n-aria="presets">
+        <button id="preset-prev" type="button" data-i18n-aria="presetPrev"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg></button>
+        <button id="preset-picker" type="button" popovertarget="preset-menu" aria-haspopup="dialog" aria-controls="preset-menu">
+          <span id="preset-prefix" data-i18n="presetLabel"></span><bdi id="preset-value"></bdi>
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
+        </button>
+        <button id="preset-next" type="button" data-i18n-aria="presetNext"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg></button>
+      </div>
+      <button id="effect-add" type="button" class="preset" popovertarget="effect-menu" aria-haspopup="dialog" aria-controls="effect-menu" data-i18n-aria="addEffect">
+        <span data-i18n="effects"></span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>
+      </button>
+      <div id="preset-menu" popover="auto" role="dialog" data-i18n-aria="presets">
+        <div id="preset-list">
+          <div class="preset-item draft">
+            <button type="button" id="preset-draft" data-i18n-title="presetDraftTip">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 5h2m4 0h6M2 11h6m4 0h2"/><circle cx="6" cy="5" r="2"/><circle cx="10" cy="11" r="2"/></svg>
+              <span data-i18n="presetDraft"></span>
+            </button>
+          </div>
+          <div class="picker-bar">
+            <button type="button" id="preset-add" data-i18n-title="presetSave" aria-controls="preset-form"><span aria-hidden="true">+</span> <span data-i18n="presetNew"></span></button>
+            <span id="preset-limit" hidden></span>
+          </div>
+          <div id="preset-scroll">
+            <div id="preset-mine" hidden>
+              <div class="preset-caption"><span data-i18n="presetMine"></span><span id="preset-count" dir="ltr"></span></div>
+              <div id="user-presets"></div>
+            </div>
+            <div class="preset-caption" data-i18n="presetBuiltin"></div>
+            <div id="presets"></div>
+          </div>
+          <div id="preset-actions" hidden>
+            <button type="button" id="preset-restore" data-i18n="presetRestore"></button>
+          </div>
+        </div>
+        <form id="preset-form" class="preset-save" hidden>
+          <div class="picker-bar"><strong data-i18n="presetNew"></strong><button type="button" class="picker-close" popovertarget="preset-menu" popovertargetaction="hide" data-i18n-aria="close">×</button></div>
+          <p data-i18n="presetRecap"></p>
+          <label for="preset-name"><span data-i18n="presetName"></span><output id="preset-length" dir="ltr"></output></label>
+          <input id="preset-name" type="text" maxlength="16" autocomplete="off" data-i18n-placeholder="presetExample" required>
+          <div class="preset-buttons">
+            <button type="button" id="preset-cancel" data-i18n="cancel" data-i18n-aria="presetCancel"></button>
+            <button type="submit" id="preset-submit" data-i18n="save" disabled></button>
+          </div>
+        </form>
+        <div id="preset-confirm" hidden>
+          <p id="preset-question"></p>
+          <div class="preset-buttons">
+            <button type="button" id="preset-keep" data-i18n="cancel"></button>
+            <button type="button" id="preset-delete" data-i18n="delete"></button>
+          </div>
+        </div>
+      </div>
+      <div id="effect-menu" popover="auto" role="dialog" data-i18n-aria="addEffect">
+        <div class="picker-bar"><strong data-i18n="addEffect"></strong><button type="button" class="picker-close" popovertarget="effect-menu" popovertargetaction="hide" data-i18n-aria="close">×</button></div>
+        <div class="effect-grid">
+          <button type="button" id="add-noise" data-i18n="noise" data-i18n-title="noiseTip"></button>
+          <button type="button" id="add-warmth" data-i18n="warmth" data-i18n-title="warmthTip"></button>
+          <button type="button" id="add-bass" data-i18n="bass" data-i18n-title="bassTip"></button>
+          <button type="button" id="add-echo" data-i18n="echo" data-i18n-title="echoTip"></button>
+          <button type="button" id="add-orbit" data-i18n="orbit" data-i18n-title="orbitTip"></button>
+          <button type="button" id="add-wall" data-i18n="wall" data-i18n-title="wallTip"></button>
+          <button type="button" id="add-chorus" data-i18n="chorus" data-i18n-title="chorusTip"></button>
+          <button type="button" id="add-radio" data-i18n="radio" data-i18n-title="radioTip"></button>
+          <button type="button" id="add-phaser" data-i18n="phaser" data-i18n-title="phaserTip"></button>
+          <button type="button" id="add-bitcrusher" data-i18n="bitcrusher" data-i18n-title="bitcrusherTip"></button>
+          <button type="button" id="add-tremolo" data-i18n="tremolo" data-i18n-title="tremoloTip"></button>
+          <button type="button" id="add-trunk" data-i18n="trunk" data-i18n-title="trunkTip"></button>
+          <button type="button" id="add-highPass" data-i18n="highPass" data-i18n-title="highPassTip"></button>
+          <button type="button" id="add-lofiTape" data-i18n="lofiTape" data-i18n-title="lofiTapeTip"></button>
+        </div>
+      </div>
+    </div>
     <div class="row" data-i18n-title="chewTip">
       <label class="name" for="chewAmt" data-i18n="chew"></label>
       <!-- сердечко под дорожкой на 15% — рекомендуемая сила, она же по умолчанию; нажатие ставит её -->
@@ -119,34 +171,16 @@
         <input type="range" id="chewAmt" min="0" max="1" step="0.01">
         <button class="fav" type="button" style="--p:.15" data-fav="chewAmt" data-value="0.15" data-i18n-aria="favSet"><svg viewBox="0 0 12 11" aria-hidden="true"><path d="M6 10.300 1.300 5.700a2.900 2.900 0 0 1 4.100-4.100l.600.600.600-.600a2.900 2.900 0 0 1 4.100 4.100z"/></svg></button>
       </span>
-      <output id="chewAmt-out" for="chewAmt" dir="ltr"></output>
+      <button type="button" class="drift-value" id="chewAmt-out" dir="ltr" aria-pressed="false"></button>
     </div>
-    <div class="row vinyl">
+    <div class="row" data-i18n-title="toneTip">
       <label class="name" for="tone" data-i18n="tone"></label>
       <!-- и у тёмного тона: сердечко на 40%, оно же значение по умолчанию -->
       <span class="slider">
-        <input type="range" id="tone" min="0" max="1" step="0.01">
-        <button class="fav" type="button" style="--p:.4" data-fav="tone" data-value="0.4" data-i18n-aria="favSet"><svg viewBox="0 0 12 11" aria-hidden="true"><path d="M6 10.300 1.300 5.700a2.900 2.900 0 0 1 4.100-4.100l.600.600.600-.600a2.900 2.900 0 0 1 4.100 4.100z"/></svg></button>
+        <input type="range" id="tone" min="0" max="1.5" step="0.01">
+        <button class="fav" type="button" style="--p:.266667" data-fav="tone" data-value="0.4" data-i18n-aria="favSet"><svg viewBox="0 0 12 11" aria-hidden="true"><path d="M6 10.300 1.300 5.700a2.900 2.900 0 0 1 4.100-4.100l.600.600.600-.600a2.900 2.900 0 0 1 4.100 4.100z"/></svg></button>
       </span>
-      <!-- плавающий тон – та же ручка, только она гуляет сама: волна-выключатель рядом с ползунком -->
-      <label class="icon-sw" data-i18n-title="driftHint">
-        <input type="checkbox" id="drift" data-i18n-aria="drift">
-        <svg viewBox="0 0 16 14" aria-hidden="true"><path d="M1 7c1.500-5 3-5 4.500 0s3 5 4.500 0 3-5 5 0"/></svg>
-      </label>
-      <output id="tone-out" for="tone" dir="ltr"></output>
-    </div>
-    <div class="row vinyl" data-i18n-title="noiseTip">
-      <label class="name" for="noise" data-i18n="noise"></label>
-      <span class="slider">
-        <input type="range" id="noise" min="0" max="1" step="0.01">
-        <button class="fav" type="button" style="--p:.3" data-fav="noise" data-value="0.3" data-i18n-aria="favSet"><svg viewBox="0 0 12 11" aria-hidden="true"><path d="M6 10.300 1.300 5.700a2.900 2.900 0 0 1 4.100-4.100l.600.600.600-.600a2.900 2.900 0 0 1 4.100 4.100z"/></svg></button>
-      </span>
-      <!-- винил-треск – кнопка-пластинка рядом с шумом: фиксированный тихий уровень, щелчки случайны -->
-      <label class="icon-sw" data-i18n-title="vinylTip">
-        <input type="checkbox" id="vinyl" data-i18n-aria="vinyl">
-        <svg viewBox="0 0 16 14" aria-hidden="true"><circle cx="8" cy="7" r="5.500"/><circle cx="8" cy="7" r="1.200"/><path d="M11.800 3.200a5.400 5.400 0 0 1 1.300 2"/></svg>
-      </label>
-      <output id="noise-out" for="noise" dir="ltr"></output>
+      <button type="button" class="drift-value" id="tone-out" dir="ltr" aria-pressed="false"></button>
     </div>
     <div class="row" data-i18n-title="reverbTip">
       <label class="name" for="reverb" data-i18n="reverb"></label>
@@ -154,14 +188,163 @@
         <input type="range" id="reverb" min="0" max="1" step="0.01">
         <button class="fav" type="button" style="--p:.1" data-fav="reverb" data-value="0.1" data-i18n-aria="favSet"><svg viewBox="0 0 12 11" aria-hidden="true"><path d="M6 10.300 1.300 5.700a2.900 2.900 0 0 1 4.100-4.100l.600.600.600-.600a2.900 2.900 0 0 1 4.100 4.100z"/></svg></button>
       </span>
-      <output id="reverb-out" for="reverb" dir="ltr"></output>
+      <button type="button" class="drift-value" id="reverb-out" dir="ltr" aria-pressed="false"></button>
     </div>
-    <div class="row" data-i18n-title="wallTip">
-      <label class="name" for="wall" data-i18n="wall"></label>
-      <span class="slider">
-        <input type="range" id="wall" min="0" max="1" step="0.01">
-      </span>
-      <output id="wall-out" for="wall" dir="ltr"></output>
+    <div id="extra-effects">
+      <div class="row extra" id="row-noise" data-i18n-title="noiseTip" hidden>
+        <label class="name" for="noise" data-i18n="noise"></label>
+        <span class="slider"><input type="range" id="noise" min="0" max="1" step="0.01"></span>
+        <button type="button" id="remove-noise" class="remove-effect">×</button>
+        <button type="button" class="drift-value" id="noise-out" dir="ltr" aria-pressed="false"></button>
+      </div>
+      <div class="row extra" id="row-warmth" data-i18n-title="warmthTip" hidden>
+        <label class="name" for="warmth" data-i18n="warmth"></label>
+        <span class="slider"><input type="range" id="warmth" min="0" max="1" step="0.01"></span>
+        <button type="button" id="remove-warmth" class="remove-effect">×</button>
+        <button type="button" class="drift-value" id="warmth-out" dir="ltr" aria-pressed="false"></button>
+      </div>
+      <div class="row extra" id="row-bass" data-i18n-title="bassTip" hidden>
+        <label class="name" for="bass" data-i18n="bass"></label>
+        <span class="slider"><input type="range" id="bass" min="-1" max="1" step="0.01"></span>
+        <button type="button" id="remove-bass" class="remove-effect">×</button>
+        <button type="button" class="drift-value" id="bass-out" dir="ltr" aria-pressed="false"></button>
+      </div>
+      <div class="row extra" id="row-echo" data-i18n-title="echoTip" hidden>
+        <label class="name" for="echo" data-i18n="echo"></label>
+        <span class="slider"><input type="range" id="echo" min="0" max="1" step="0.01"></span>
+        <button type="button" id="remove-echo" class="remove-effect">×</button>
+        <button type="button" class="drift-value" id="echo-out" dir="ltr" aria-pressed="false"></button>
+      </div>
+      <div class="row extra" id="row-orbit" data-i18n-title="orbitTip" hidden>
+        <label class="name" for="orbit" data-i18n="orbit"></label>
+        <span class="slider"><input type="range" id="orbit" min="0" max="1" step="0.01"></span>
+        <button type="button" id="remove-orbit" class="remove-effect">×</button>
+        <button type="button" class="drift-value" id="orbit-out" dir="ltr" aria-pressed="false"></button>
+      </div>
+      <div class="row extra" id="row-wall" data-i18n-title="wallTip" hidden>
+        <label class="name" for="wall" data-i18n="wall"></label>
+        <span class="slider"><input type="range" id="wall" min="0" max="1" step="0.01"></span>
+        <button type="button" id="remove-wall" class="remove-effect">×</button>
+        <button type="button" class="drift-value" id="wall-out" dir="ltr" aria-pressed="false"></button>
+      </div>
+      <div class="row extra" id="row-chorus" data-i18n-title="chorusTip" hidden>
+        <label class="name" for="chorus" data-i18n="chorus"></label>
+        <span class="slider"><input type="range" id="chorus" min="0" max="1" step="0.01"></span>
+        <button type="button" id="remove-chorus" class="remove-effect">×</button>
+        <button type="button" class="drift-value" id="chorus-out" dir="ltr" aria-pressed="false"></button>
+      </div>
+      <div class="row extra" id="row-radio" data-i18n-title="radioTip" hidden>
+        <label class="name" for="radio" data-i18n="radio"></label>
+        <span class="slider"><input type="range" id="radio" min="0" max="1" step="0.01"></span>
+        <button type="button" id="remove-radio" class="remove-effect">×</button>
+        <button type="button" class="drift-value" id="radio-out" dir="ltr" aria-pressed="false"></button>
+      </div>
+      <div class="row extra" id="row-phaser" data-i18n-title="phaserTip" hidden>
+        <label class="name" for="phaser" data-i18n="phaser"></label>
+        <span class="slider"><input type="range" id="phaser" min="0" max="1" step="0.01"></span>
+        <button type="button" id="remove-phaser" class="remove-effect">×</button>
+        <button type="button" class="drift-value" id="phaser-out" dir="ltr" aria-pressed="false"></button>
+      </div>
+      <div class="row extra" id="row-bitcrusher" data-i18n-title="bitcrusherTip" hidden>
+        <label class="name" for="bitcrusher" data-i18n="bitcrusher"></label>
+        <span class="slider"><input type="range" id="bitcrusher" min="0" max="1" step="0.01"></span>
+        <button type="button" id="remove-bitcrusher" class="remove-effect">×</button>
+        <button type="button" class="drift-value" id="bitcrusher-out" dir="ltr" aria-pressed="false"></button>
+      </div>
+      <div class="row extra" id="row-tremolo" data-i18n-title="tremoloTip" hidden>
+        <label class="name" for="tremolo" data-i18n="tremolo"></label>
+        <span class="slider"><input type="range" id="tremolo" min="0" max="1" step="0.01"></span>
+        <button type="button" id="remove-tremolo" class="remove-effect">×</button>
+        <button type="button" class="drift-value" id="tremolo-out" dir="ltr" aria-pressed="false"></button>
+      </div>
+      <div class="row extra" id="row-trunk" data-i18n-title="trunkTip" hidden>
+        <label class="name" for="trunk" data-i18n="trunk"></label>
+        <span class="slider"><input type="range" id="trunk" min="0" max="1" step="0.01"></span>
+        <button type="button" id="remove-trunk" class="remove-effect">×</button>
+        <button type="button" class="drift-value" id="trunk-out" dir="ltr" aria-pressed="false"></button>
+      </div>
+      <div class="row extra" id="row-highPass" data-i18n-title="highPassTip" hidden>
+        <label class="name" for="highPass" data-i18n="highPass"></label>
+        <span class="slider"><input type="range" id="highPass" min="0" max="1" step="0.01"></span>
+        <button type="button" id="remove-highPass" class="remove-effect">×</button>
+        <button type="button" class="drift-value" id="highPass-out" dir="ltr" aria-pressed="false"></button>
+      </div>
+      <div class="row extra" id="row-lofiTape" data-i18n-title="lofiTapeTip" hidden>
+        <label class="name" for="lofiTape" data-i18n="lofiTape"></label>
+        <span class="slider"><input type="range" id="lofiTape" min="0" max="1" step="0.01"></span>
+        <button type="button" id="remove-lofiTape" class="remove-effect">×</button>
+        <button type="button" class="drift-value" id="lofiTape-out" dir="ltr" aria-pressed="false"></button>
+      </div>
+    </div>
+    <div class="row ambience" id="ambience-row" data-i18n-title="ambienceTip">
+      <button id="ambience-picker" type="button" class="preset" popovertarget="ambience-menu" aria-haspopup="menu" aria-controls="ambience-menu">
+        <svg class="scene-icon" aria-hidden="true" viewBox="0 0 20 20"><use id="ambience-icon"></use></svg>
+        <span id="ambience-name"></span>
+        <svg class="chevron" aria-hidden="true" viewBox="0 0 12 12"><path d="m2 4 4 4 4-4"/></svg>
+      </button>
+      <span class="slider"><input type="range" id="ambienceVolume" min="0" max="1" step="0.01" data-i18n-aria="ambienceVolume" data-i18n-title="ambienceVolumeTip"></span>
+      <button type="button" class="drift-value" id="ambienceVolume-out" dir="ltr" aria-pressed="false"></button>
+      <div id="ambience-menu" popover="auto" role="menu" data-i18n-aria="ambience">
+        <button type="button" role="menuitemradio" data-scene="rain">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path id="scene-rain" d="M5 12a3.5 3.5 0 1 1 .3-7 5 5 0 0 1 9.5 1A3 3 0 1 1 15 12ZM6 15l-1 2m6-2-1 3m6-3-1 2"/></svg>
+          <span data-i18n="rain"></span>
+        </button>
+        <button type="button" role="menuitemradio" data-scene="cafe">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path id="scene-cafe" d="M3 7h11v5a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5ZM14 8h1.5a2.5 2.5 0 1 1 0 5H14M7 4V2m4 2V2"/></svg>
+          <span data-i18n="cafe"></span>
+        </button>
+        <button type="button" role="menuitemradio" data-scene="sea">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path id="scene-sea" d="M2 6q2-3 5 0t6 0q3-3 5 0M2 11q2-3 5 0t6 0q3-3 5 0M2 16q2-3 5 0t6 0q3-3 5 0"/></svg>
+          <span data-i18n="sea"></span>
+        </button>
+        <button type="button" role="menuitemradio" data-scene="train">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><g id="scene-train"><rect x="4" y="2" width="12" height="13" rx="3"/><path d="M4 9h12m-9 6-3 3m9-3 3 3M7 12h.2M13 12h.2M10 2v7"/></g></svg>
+          <span data-i18n="train"></span>
+        </button>
+        <button type="button" role="menuitemradio" data-scene="city">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path id="scene-city" d="M2 17h16M3 17V8h4m0 9V3h6v14m0-7h4v7M10 6v1m0 3v1"/></svg>
+          <span data-i18n="city"></span>
+        </button>
+      </div>
+    </div>
+    <div class="row ambience" id="texture-row" data-i18n-title="textureTip">
+      <button id="texture-picker" type="button" class="preset" popovertarget="texture-menu" aria-haspopup="menu" aria-controls="texture-menu">
+        <svg class="scene-icon" aria-hidden="true" viewBox="0 0 20 20"><use id="texture-icon"></use></svg>
+        <span id="texture-name"></span>
+        <svg class="chevron" aria-hidden="true" viewBox="0 0 12 12"><path d="m2 4 4 4 4-4"/></svg>
+      </button>
+      <span class="slider"><input type="range" id="textureVolume" min="0" max="1" step="0.01" data-i18n-aria="textureVolume" data-i18n-title="textureVolumeTip"></span>
+      <button type="button" class="drift-value" id="textureVolume-out" dir="ltr" aria-pressed="false"></button>
+      <div id="texture-menu" popover="auto" role="menu" data-i18n-aria="texture">
+        <button type="button" role="menuitemradio" data-scene="vinyl">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path id="scene-vinyl" d="M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0ZM12 10a2 2 0 1 1-4 0 2 2 0 1 1 4 0ZM5 10a5 5 0 0 1 5-5m5 5a5 5 0 0 1-5 5"/></svg>
+          <span data-i18n="vinyl"></span>
+        </button>
+        <button type="button" role="menuitemradio" data-scene="dusty">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path id="scene-dusty" d="M18 10a8 8 0 1 1-8-8M12 10a2 2 0 1 1-4 0 2 2 0 1 1 4 0ZM5 10a5 5 0 0 0 5 5M15 2v5m-2.5-2.5h5"/></svg>
+          <span data-i18n="dusty"></span>
+        </button>
+        <button type="button" role="menuitemradio" data-scene="cassette">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path id="scene-cassette" d="M2 4h16v12H2zM5 16l1-3h8l1 3M7 8a1.5 1.5 0 1 1-3 0 1.5 1.5 0 1 1 3 0Zm9 0a1.5 1.5 0 1 1-3 0 1.5 1.5 0 1 1 3 0ZM6 9.5h8"/></svg>
+          <span data-i18n="cassette"></span>
+        </button>
+        <button type="button" role="menuitemradio" data-scene="static">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path id="scene-static" d="M10 8v9M7 17h6M7 5a4 4 0 0 0 0 6M13 5a4 4 0 0 1 0 6M5 2a8 8 0 0 0 0 12M15 2a8 8 0 0 1 0 12"/></svg>
+          <span data-i18n="static"></span>
+        </button>
+        <button type="button" role="menuitemradio" data-scene="projector">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path id="scene-projector" d="M3 3h14v14H3zM6 3v14m8-14v14M3 7h3m8 0h3M3 12h3m8 0h3M6 10h8"/></svg>
+          <span data-i18n="projector"></span>
+        </button>
+        <button type="button" role="menuitemradio" data-scene="pink">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path id="scene-pink" d="M2 8v4m3-8v12m3-10v8m3-11v14m3-10v6m3-5v4"/></svg>
+          <span data-i18n="pink"></span>
+        </button>
+        <button type="button" role="menuitemradio" data-scene="brown">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path id="scene-brown" d="M2 10q4-11 8 0t8 0M2 15q4-7 8-2t8 2"/></svg>
+          <span data-i18n="brown"></span>
+        </button>
+      </div>
     </div>
     <!-- кнопки-включатели в одну линию: подсвечены, когда включены; подсказка – название и описание -->
     <div class="icon-row">
@@ -186,6 +369,10 @@
         <svg viewBox="0 0 16 14" aria-hidden="true"><circle cx="8" cy="8" r="4.800"/><path d="M8 8V5.500M6.500 1.800h3"/></svg>
         <span class="sleep-n" id="sleep-n" hidden></span>
       </button>
+    </div>
+    <div id="effect-notice" hidden>
+      <span id="effect-message" role="status"></span>
+      <button id="effect-undo" type="button" class="text-btn" data-i18n="undo"></button>
     </div>
   </main>
 
@@ -216,9 +403,9 @@
     <button id="popin" class="text-btn" type="button"></button>
   </div>
 
-  <script src="defaults.js?v=2e5fc2dd17"></script>
-  <script src="i18n.js?v=2e5fc2dd17"></script>
-  <script src="panel.js?v=2e5fc2dd17"></script>
-  <script src="demo.js?v=2e5fc2dd17"></script>
+  <script src="defaults.js?v=390f7a889c"></script>
+  <script src="i18n.js?v=390f7a889c"></script>
+  <script src="panel.js?v=390f7a889c"></script>
+  <script src="demo.js?v=390f7a889c"></script>
 </body>
 </html>

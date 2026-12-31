@@ -12,6 +12,7 @@ if (isLauncher) document.body.classList.add('launcher');
 // ?lite – панель внутри студии (studio/): там нужны только кнопки и ручки, а волна, пластинка и зерно
 // отнимали кадры у записи – страница студии и панель живут в одном процессе
 const isLite = params.has('lite');
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches || isLite;
 if (isLite) document.body.classList.add('lite');
 let selfTabId = null;
 const els = {};
@@ -19,29 +20,132 @@ for (const el of app.querySelectorAll('[id]')) els[el.id] = el;
 const $ = id => els[id];
 const offTargets = [
   app.querySelector('.logo'), app.querySelector('.now'), app.querySelector('.deck'),
-  app.querySelector('.presets'), els.controls, app.querySelector('footer'), els.share, els.popout,
+  els.controls, app.querySelector('footer'), els.share, els.popout,
 ];
 const pct = v => `${Math.round(v * 100)}%`;
 const RPM = 100 / 3; // 33⅓
 
-const CHECKS = ['chop', 'drift', 'level', 'vinyl', 'adSkip'];
+const CHECKS = ['chop', 'level', 'adSkip'];
 const RANGES = SCREWED_RANGES;
 const diagnose = screwedDiagnostics('panel');
 
-const s = { ...SCREWED_DEFAULTS };
+// Только для панели. Порядок и запомненные уровни не передаём в страницу.
+const panelDefaults = { ...SCREWED_DEFAULTS, effectOrder: [], effectMemory: {}, presetId: 'default' };
+// «Сброс» не стирает последний ручной звук.
+const s = { ...panelDefaults, presetDraft: null };
+const presetKeys = new Set(Object.keys(screwedPresetValues(SCREWED_DEFAULTS)));
 let t = translator(s.lang);
 
+const effectPicker = createEffectPicker();
+const ambiencePicker = createLayerPicker('ambience', SCREWED_AMBIENCES);
+const texturePicker = createLayerPicker('texture', SCREWED_TEXTURES);
 const ranges = createRanges();
 const presets = createPresets();
 const visuals = createVisuals();
 const { requestSpin, setCover } = visuals;
 const { waveColors, rgba, fallbackTheme, onSiteTheme, copyFonts } = createTheme();
 const { view, raf, roots, renderPopout, popOut, toast } = createMiniPlayer();
+const dismissTip = bindTooltips();
+
+function setTip(el, text) {
+  if (el.getAttribute('aria-description') !== text) el.setAttribute('aria-description', text);
+}
+
+// Нативный title появляется с задержкой браузера. Делегирование работает и в мини-плеере.
+function bindTooltips() {
+  const tip = $('panel-tooltip');
+  const hoverDelay = 550, focusDelay = 160;
+  let anchor, timer, win, pointerX, pointerY;
+  function waitForPointer(e) {
+    // Небольшое дрожание мыши не мешает дождаться подсказки.
+    if (Math.abs(e.clientX - pointerX) < 5 && Math.abs(e.clientY - pointerY) < 5) return;
+    pointerX = e.clientX;
+    pointerY = e.clientY;
+    clearTimeout(timer);
+    timer = setTimeout(show, hoverDelay);
+  }
+  function hide() {
+    if (!anchor) return;
+    clearTimeout(timer);
+    app.removeEventListener('pointermove', waitForPointer);
+    anchor = null;
+    if (tip.matches(':popover-open')) tip.hidePopover();
+    win.removeEventListener('scroll', hide, true);
+    win.removeEventListener('resize', hide);
+    win.removeEventListener('blur', hide);
+  }
+  function schedule(target, pointer) {
+    // Не наследуем описание строки внутри меню выбора записи.
+    const el = target.closest('[aria-description], #preset-picker, [role="menu"]');
+    if (el === anchor) return;
+    hide();
+    if (el === $('preset-picker')) {
+      if (el.getAttribute('aria-expanded') === 'true') return;
+      if ($('preset-prefix').hidden && !el.hasAttribute('aria-description')) return;
+    } else if (!el?.hasAttribute('aria-description')) return;
+    anchor = el;
+    win = view();
+    win.addEventListener('scroll', hide, true);
+    win.addEventListener('resize', hide);
+    win.addEventListener('blur', hide);
+    if (pointer) {
+      pointerX = pointer.clientX;
+      pointerY = pointer.clientY;
+      app.addEventListener('pointermove', waitForPointer);
+    }
+    timer = setTimeout(show, pointer ? hoverDelay : focusDelay);
+  }
+  function show() {
+    app.removeEventListener('pointermove', waitForPointer);
+    const el = anchor;
+    if (!el.isConnected || !el.getClientRects().length || win !== view()) return hide();
+    const rect = el.getBoundingClientRect();
+    const description = el.getAttribute('aria-description');
+    if (el === $('preset-picker')) {
+      const value = $('preset-value');
+      if (el.getAttribute('aria-expanded') === 'true' || (!description && value.scrollWidth <= value.clientWidth)) return hide();
+      const title = document.createElement('strong');
+      title.textContent = value.textContent;
+      tip.replaceChildren(title, description || '');
+    } else {
+      tip.textContent = description;
+    }
+    tip.showPopover();
+    const x = rect.left + (rect.width - tip.offsetWidth) / 2;
+    const above = rect.top - tip.offsetHeight - 6;
+    tip.style.left = Math.max(8, Math.min(x, win.innerWidth - tip.offsetWidth - 8)) + 'px';
+    tip.style.top = Math.max(4, above >= 4 ? above : Math.min(rect.bottom + 6, win.innerHeight - tip.offsetHeight - 4)) + 'px';
+  }
+  app.addEventListener('pointerover', e => {
+    if (!e.buttons && e.pointerType !== 'touch') schedule(e.target, e);
+  });
+  app.addEventListener('pointerout', e => {
+    if (anchor && !anchor.contains(e.relatedTarget)) hide();
+  });
+  app.addEventListener('focusin', e => { if (e.target.matches(':focus-visible')) schedule(e.target); });
+  app.addEventListener('focusout', hide);
+  app.addEventListener('pointerdown', hide);
+  app.addEventListener('keydown', e => { if (e.key === 'Escape') hide(); });
+  return hide;
+}
 
 // ---------- настройки ----------
+function renderDrift(id, label, force = false) {
+  const button = $(id + '-out'), moving = !!s[screwedDriftKey(id)];
+  if (!force && button.textContent === label && button.getAttribute('aria-pressed') === String(moving)) return;
+  setText(button, label);
+  button.setAttribute('aria-pressed', moving);
+  const name = t(id === 'chewAmt' ? 'chew' : id);
+  button.ariaLabel = t('driftValue', { name, value: label });
+  setTip(button, t(moving ? 'driftStop' : 'driftStart', { name }));
+}
+
 function renderControls() {
   for (const id of CHECKS) $(id).checked = s[id];
   renderGlitch();
+  effectPicker.render();
+  ambiencePicker.render();
+  texturePicker.render();
   const on = active();
   lastActive = on;
   $('on').checked = on;
@@ -49,7 +153,10 @@ function renderControls() {
   for (const id of RANGES) {
     const el = $(id);
     el.value = s[id];
-    $(`${id}-out`).textContent = pct(s[id]);
+    const label = (id === 'bass' && s[id] > 0 ? '+' : '') + pct(s[id]);
+    if (id === 'speed') setText($('speed-out'), label);
+    else renderDrift(id, label);
+    el.setAttribute('aria-valuetext', label);
     // акцентная заливка дорожки до ручки
     el.style.setProperty('--fill', `${((s[id] - el.min) / (el.max - el.min)) * 100}%`);
   }
@@ -63,11 +170,27 @@ function renderControls() {
   renderLive();
 }
 
+// Ручную правку и снимок сохраняем одной записью. Применение пресета и сброс
+// всегда передают presetId и не должны затирать «Мои настройки».
+function persist(patch) {
+  if (!('presetId' in patch) && Object.keys(patch).some(key => presetKeys.has(key))) {
+    s.presetDraft = screwedPresetValues(s);
+    chrome.storage.local.set({ ...patch, presetDraft: s.presetDraft });
+  } else {
+    chrome.storage.local.set(patch);
+  }
+}
+
 function update(patch) {
   ranges.commit();
   Object.assign(s, patch);
-  chrome.storage.local.set(patch);
+  persist(patch);
   renderControls();
+}
+
+for (const id of SCREWED_DRIFT_RANGES) {
+  const key = screwedDriftKey(id);
+  $(id + '-out').addEventListener('click', () => update({ [key]: !s[key] }));
 }
 
 for (const id of CHECKS) {
@@ -85,9 +208,160 @@ function renderGlitch() {
   btn.setAttribute('aria-pressed', lv > 0);
   n.hidden = !lv;
   n.textContent = lv ? `x${lv}` : '';
-  btn.title = `${t('glitch')}${lv ? ` x${lv}` : ''} – ${t('glitchTip')}`;
+  setTip(btn, `${t('glitch')}${lv ? ` x${lv}` : ''} – ${t('glitchTip')}`);
 }
 $('glitch').addEventListener('click', () => update({ glitch: SCREWED_GLITCH_LEVELS[(screwedGlitchLevel(s.glitch) + 1) % SCREWED_GLITCH_LEVELS.length] }));
+
+// Меню в верхнем слое остаётся рядом с кнопкой и в маленьком окне PiP.
+function bindPicker(picker, menu, choices, { end = false, preferred, width = 164, anchor = picker, columns = 1 } = {}) {
+  const rtl = () => app.ownerDocument.documentElement.dir === 'rtl';
+  function position() {
+    const r = anchor.getBoundingClientRect(), win = view();
+    const available = win.innerHeight - r.bottom;
+    const rows = Math.ceil(choices().length / columns);
+    const above = available < rows * 30 + (anchor === picker ? 18 : 88) && r.top > available;
+    const w = Math.min(width, win.innerWidth - 8, anchor === picker ? width : r.width + 10);
+    menu.style.width = w + 'px';
+    const inset = anchor === picker ? 0 : 5;
+    menu.style.left = Math.max(4, Math.min(win.innerWidth - w - 4, end !== rtl() ? r.right + inset - w : r.left - inset)) + 'px';
+    menu.style.top = above ? 'auto' : r.bottom + 4 + 'px';
+    menu.style.bottom = above ? win.innerHeight - r.top + 4 + 'px' : 'auto';
+    menu.style.maxHeight = Math.max(0, (above ? r.top : available) - 8) + 'px';
+  }
+  menu.addEventListener('beforetoggle', e => {
+    if (e.newState === 'open') position();
+  });
+  let listening;
+  menu.addEventListener('toggle', e => {
+    const open = e.newState === 'open';
+    picker.setAttribute('aria-expanded', open);
+    listening?.removeEventListener('resize', position);
+    listening?.removeEventListener('scroll', position);
+    listening = open ? view() : null;
+    if (open) {
+      listening.addEventListener('resize', position);
+      listening.addEventListener('scroll', position);
+      if (preferred) preferred();
+      else choices()[0]?.focus({ preventScroll: true });
+    }
+  });
+  menu.addEventListener('keydown', e => {
+    const moves = { ArrowDown: columns, ArrowUp: -columns };
+    if (columns > 1) {
+      moves.ArrowLeft = rtl() ? 1 : -1;
+      moves.ArrowRight = -moves.ArrowLeft;
+    }
+    if (!Object.hasOwn(moves, e.key)) return;
+    const items = choices(), i = items.indexOf(e.target);
+    if (!items.length) return;
+    e.preventDefault();
+    const delta = moves[e.key];
+    const next = i < 0 ? (delta > 0 ? 0 : items.length - 1) : (i + delta + items.length * columns) % items.length;
+    items[next].focus();
+  });
+}
+
+function createEffectPicker() {
+  const picker = $('effect-add'), menu = $('effect-menu'), notice = $('effect-notice');
+  const choices = SCREWED_EXTRAS.map(k => $('add-' + k));
+  bindPicker(picker, menu, () => choices.filter(item => !item.hidden), {
+    end: true, anchor: $('effect-heading'), width: 306, columns: 2,
+  });
+  let order = [], removed = null, timer;
+
+  function dismiss() {
+    clearTimeout(timer);
+    removed = null;
+    notice.hidden = true;
+  }
+
+  function render() {
+    const next = screwedEffectOrder(s);
+    if (next.join() !== order.join()) {
+      order = next;
+      // Меняем и порядок Tab, но не перемещаем ползунок под рукой во время жеста.
+      for (const k of order) $('extra-effects').append($('row-' + k));
+    }
+    for (const k of SCREWED_EXTRAS) {
+      const shown = order.includes(k);
+      $('row-' + k).hidden = !shown;
+      $('add-' + k).hidden = shown;
+      const btn = $('remove-' + k);
+      btn.ariaLabel = t('removeEffect', { name: t(k) });
+      setTip(btn, btn.ariaLabel);
+    }
+    picker.hidden = order.length === SCREWED_EXTRAS.length;
+    if ((picker.hidden || !active()) && picker.getAttribute('aria-expanded') === 'true') menu.hidePopover();
+    if (removed && (order.includes(removed.key) || !active())) dismiss();
+    if (removed) $('effect-message').textContent = t('effectRemoved', { name: t(removed.key) });
+  }
+
+  function add(key, index = order.length) {
+    if (order.includes(key)) return;
+    const next = [...order];
+    next.splice(index, 0, key);
+    const drift = screwedDriftKey(key);
+    update({ effectOrder: next, [key]: s.effectMemory[key] ?? SCREWED_EXTRA_LEVELS[key],
+      [drift]: s.effectMemory[drift] ?? false });
+    $(key).focus();
+  }
+
+  for (const key of SCREWED_EXTRAS) {
+    $('add-' + key).addEventListener('click', () => {
+      menu.hidePopover();
+      add(key);
+    });
+    $('remove-' + key).addEventListener('click', () => {
+      const index = order.indexOf(key);
+      if (index < 0) return;
+      const drift = screwedDriftKey(key);
+      update({ effectOrder: order.filter(k => k !== key), [key]: 0, [drift]: false,
+        effectMemory: { ...s.effectMemory, [key]: s[key], [drift]: s[drift] } });
+      removed = { key, index };
+      notice.hidden = false;
+      $('effect-message').textContent = t('effectRemoved', { name: t(key) });
+      clearTimeout(timer);
+      timer = setTimeout(dismiss, 3000);
+      picker.focus({ preventScroll: true });
+    });
+  }
+  $('effect-undo').addEventListener('click', () => {
+    if (removed) add(removed.key, removed.index);
+  });
+  return { render, dismiss };
+}
+
+// В меню только выбор записи. Уровень меняется обычным ползунком панели.
+function createLayerPicker(key, names) {
+  const picker = $(key + '-picker'), menu = $(key + '-menu');
+  const choices = [...menu.querySelectorAll('[data-scene]')];
+
+  function render() {
+    const name = names.includes(s[key]) ? s[key] : SCREWED_DEFAULTS[key];
+    const label = t(key) + (resolveLang(s.lang) === 'zh' ? '，' : ' – ') + t(name);
+    picker.classList.toggle('on', s[key + 'Volume'] > 0);
+    setTip(picker, label + '. ' + t(key + 'Tip'));
+    picker.setAttribute('aria-label', label);
+    $(key + '-name').textContent = key === 'texture' ? t(name + 'Short') : t(name);
+    $(key + '-icon').setAttribute('href', '#scene-' + name);
+    for (const item of choices) item.setAttribute('aria-checked', item.dataset.scene === name);
+    if (!active() && picker.getAttribute('aria-expanded') === 'true') menu.hidePopover();
+  }
+
+  bindPicker(picker, menu, () => choices, {
+    preferred: () => menu.querySelector('[aria-checked="true"]')?.focus({ preventScroll: true }),
+    width: key === 'texture' ? 204 : 164,
+  });
+  for (const item of choices) {
+    item.addEventListener('click', () => {
+      const name = item.dataset.scene;
+      menu.hidePopover();
+      if (name !== s[key]) update({ [key]: name });
+      picker.focus({ preventScroll: true });
+    });
+  }
+  return { render };
+}
 
 function createRanges() {
   // Во время жеста меняем звук только на текущей вкладке. Остальные получают итог через storage.
@@ -107,7 +381,7 @@ function createRanges() {
       previewWindow.cancelAnimationFrame(previewFrame);
       previewRanges();
     }
-    chrome.storage.local.set(pendingRanges);
+    persist(pendingRanges);
     pendingRanges = null;
   }
   for (const id of RANGES) {
@@ -129,103 +403,196 @@ function createRanges() {
 }
 
 function createPresets() {
-  // пресеты: кнопки строим по списку из defaults.js; подсветка гаснет, когда ручки разошлись с пресетом
-  const PRESET_ICONS = {
-    heart: '<svg class="ico solid" viewBox="0 0 16 14" aria-hidden="true"><path d="M8 13 2.200 7.300a3.500 3.500 0 0 1 5-5L8 3l.800-.700a3.500 3.500 0 0 1 5 5z"/></svg>',
-    radio: '<svg class="ico" viewBox="0 0 16 14" aria-hidden="true"><rect x="1.500" y="4.500" width="13" height="8" rx="1.500"/><path d="M4 4.500 12 1"/><circle cx="10.500" cy="8.500" r="1.800"/><path d="M4 7.500h3M4 9.500h3"/></svg>',
-    tape: '<svg class="ico" viewBox="0 0 16 14" aria-hidden="true"><rect x="1.500" y="2" width="13" height="10" rx="1.500"/><circle cx="5.500" cy="6.500" r="1.500"/><circle cx="10.500" cy="6.500" r="1.500"/><path d="M5 10.500h6"/></svg>',
-    glitch: '<svg class="ico" viewBox="0 0 16 14" aria-hidden="true"><circle cx="8" cy="7" r="5"/><path d="M5.400 5.300l1.400 1.400M6.800 5.300 5.400 6.700M9.200 5.300l1.400 1.400M10.600 5.300 9.200 6.700M5.600 9c1.400 1.200 3.400 1.200 4.800 0M.5 4.500h2.300M13.200 9.500h2.300"/></svg>',
-  };
-  const presetBtns = SCREWED_PRESETS.map(preset => {
-    const el = document.createElement('button');
-    el.type = 'button';
-    el.className = 'preset';
-    if (preset.icon) el.innerHTML = PRESET_ICONS[preset.icon];
-    el.addEventListener('click', () => update({ ...preset.values }));
-    $('presets').append(el);
-    return { el, preset };
+  const picker = $('preset-picker'), menu = $('preset-menu'), list = $('preset-list');
+  const form = $('preset-form'), input = $('preset-name'), add = $('preset-add');
+  const confirm = $('preset-confirm'), scroll = $('preset-scroll');
+  const draft = { id: 'draft', i18n: 'presetDraft', desc: 'presetDraftTip' };
+  const draftButton = $('preset-draft');
+  let userPresets = [], entries = [], deleting = null;
+  const current = () => entries.find(item => item.preset.id === s.presetId);
+  const nameOf = preset => preset.i18n ? t(preset.i18n) : preset.name;
+
+  function apply(preset) {
+    menu.hidePopover();
+    effectPicker.dismiss();
+    // Последнее движение ползунка может ещё ждать отложенной записи.
+    ranges.commit();
+    const source = preset === draft ? { values: s.presetDraft ?? screwedPresetValues(s) } : preset;
+    const values = screwedPresetSettings(source);
+    // Раскладка общая: оставляем даже нулевые ручки, новые дописываем в конец.
+    values.effectOrder = [...new Set([...screwedEffectOrder(s), ...values.effectOrder])];
+    update({ ...values, presetId: preset.id });
+  }
+
+  function step(delta) {
+    const i = entries.indexOf(current());
+    const from = i < 0 && delta < 0 ? 0 : i;
+    apply(entries[(from + delta + entries.length) % entries.length].preset);
+  }
+  $('preset-prev').addEventListener('click', () => step(-1));
+  $('preset-next').addEventListener('click', () => step(1));
+  $('preset-browser').addEventListener('keydown', e => {
+    if (!['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+    e.preventDefault();
+    step((e.key === 'ArrowRight') !== (app.ownerDocument.documentElement.dir === 'rtl') ? 1 : -1);
+  });
+  draftButton.addEventListener('click', () => apply(draft));
+  $('preset-restore').addEventListener('click', () => {
+    const item = current();
+    if (item) apply(item.preset);
   });
 
-  // свои пресеты: хранятся отдельно от настроек, чтобы «Сброс» их не стирал
-  let userPresets = [];
-  function saveUserPresets(list) {
-    userPresets = list;
-    chrome.storage.local.set({ [SCREWED_USER_PRESETS_KEY]: list });
-    renderUserPresets();
+  function show(page) {
+    list.hidden = page !== list;
+    form.hidden = page !== form;
+    confirm.hidden = page !== confirm;
+    if (page !== confirm) deleting = null;
   }
-  function renderUserPresets() {
-    const row = $('user-presets');
-    row.textContent = '';
-    for (const preset of userPresets) {
-      const wrap = document.createElement('span');
-      wrap.className = 'preset user';
-      const apply = document.createElement('button');
-      apply.type = 'button';
-      apply.textContent = preset.name;
-      apply.addEventListener('click', () => update({ ...preset.values }));
+  function focusList() {
+    show(list);
+    const item = current();
+    scroll.scrollTop = item && item.preset !== draft ? item.button.offsetTop - scroll.clientHeight / 2 : 0;
+    (add.hidden ? item?.button || entries[0].button : add).focus({ preventScroll: true });
+  }
+  bindPicker(picker, menu, () => list.hidden ? [] : entries.map(item => item.button), {
+    anchor: $('effect-heading'), preferred: focusList, width: 398,
+  });
+  menu.addEventListener('beforetoggle', e => {
+    if (e.newState === 'closed') show(list);
+  });
+  menu.addEventListener('keydown', e => {
+    if (e.key !== 'Escape' || e.isComposing || !list.hidden) return;
+    e.preventDefault();
+    focusList();
+  });
+
+  function editName() {
+    $('preset-submit').disabled = !input.value.trim();
+    $('preset-length').textContent = input.value.length + ' / ' + SCREWED_USER_PRESET_NAME_MAX;
+  }
+  input.addEventListener('input', editName);
+  add.addEventListener('click', () => {
+    if (userPresets.length >= SCREWED_USER_PRESETS_MAX) return;
+    show(form);
+    editName();
+    input.focus();
+    input.select();
+  });
+  $('preset-cancel').addEventListener('click', () => {
+    input.value = '';
+    focusList();
+  });
+  function save(list, presetId) {
+    s.presetId = presetId;
+    replace(list);
+    chrome.storage.local.set({ [SCREWED_USER_PRESETS_KEY]: list, presetId });
+  }
+  form.addEventListener('submit', e => {
+    e.preventDefault();
+    const next = screwedUserPresetsWith(userPresets, input.value, s);
+    if (!next) return;
+    ranges.commit();
+    input.value = '';
+    menu.hidePopover();
+    save(next, next.at(-1).id);
+  });
+  $('preset-keep').addEventListener('click', focusList);
+  $('preset-delete').addEventListener('click', () => {
+    if (!deleting) return;
+    save(screwedUserPresetsWithout(userPresets, deleting.id), s.presetId === deleting.id ? '' : s.presetId);
+  });
+
+  function entry(preset, user) {
+    const row = document.createElement('div'), button = document.createElement('button');
+    const name = nameOf(preset);
+    row.className = 'preset-item';
+    button.type = 'button';
+    const label = document.createElement('bdi');
+    label.textContent = name;
+    button.append(label);
+    if (preset.desc) setTip(button, t(preset.desc));
+    button.addEventListener('click', () => apply(preset));
+    row.append(button);
+    if (user) {
       const del = document.createElement('button');
       del.type = 'button';
-      del.className = 'del';
-      del.textContent = '×';
-      del.title = del.ariaLabel = t('presetDelete');
-      del.addEventListener('click', () => saveUserPresets(screwedUserPresetsWithout(userPresets, preset.id)));
-      wrap.append(apply, del);
-      const on = screwedPresetActive(preset, s);
-      wrap.classList.toggle('on', on);
-      apply.setAttribute('aria-pressed', on);
-      wrap.dataset.id = preset.id;
-      row.append(wrap);
+      del.className = 'preset-remove';
+      del.ariaLabel = t('presetDelete') + ' «' + name + '»';
+      setTip(del, t('presetDelete'));
+      del.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4h12M6 4V2h4v2M4 4l1 10h6l1-10M7 7v4m2-4v4"/></svg>';
+      del.addEventListener('click', () => {
+        deleting = preset;
+        $('preset-question').textContent = t('presetQuestion', { name });
+        show(confirm);
+        $('preset-keep').focus();
+      });
+      row.append(del);
     }
-    const add = document.createElement('button');
-    add.type = 'button';
-    add.className = 'preset add';
-    add.textContent = '+';
-    add.title = add.ariaLabel = t('presetSave');
-    add.addEventListener('click', () => {
-      if (userPresets.length >= SCREWED_USER_PRESETS_MAX) { toast(t('presetLimit', { n: SCREWED_USER_PRESETS_MAX })); return; }
-      $('preset-form').hidden = false;
-      $('preset-name').focus();
-    });
-    row.append(add);
-  }
-  $('preset-form').addEventListener('submit', e => {
-    e.preventDefault();
-    const list = screwedUserPresetsWith(userPresets, $('preset-name').value, s);
-    if (!list) return;
-    $('preset-name').value = '';
-    $('preset-form').hidden = true;
-    saveUserPresets(list);
-  });
-
-  function replace(list) {
-    userPresets = list;
-    renderUserPresets();
-  }
-  chrome.storage.local.get({ [SCREWED_USER_PRESETS_KEY]: [] }, saved => replace(saved[SCREWED_USER_PRESETS_KEY]));
-
-  function highlight() {
-    for (const b of presetBtns) {
-      const on = screwedPresetActive(b.preset, s);
-      b.el.classList.toggle('on', on);
-      b.el.setAttribute('aria-pressed', on);
-    }
-    for (const wrap of $('user-presets').querySelectorAll('.user')) {
-      const on = screwedPresetActive(userPresets.find(p => p.id === wrap.dataset.id), s);
-      wrap.classList.toggle('on', on);
-      wrap.firstChild.setAttribute('aria-pressed', on);
-    }
+    $(user ? 'user-presets' : 'presets').append(row);
+    return { preset, button };
   }
 
   function translate() {
-    for (const { el, preset } of presetBtns) {
-      const name = t(preset.i18n);
-      if (preset.icon) el.setAttribute('aria-label', name); else el.textContent = name;
-      el.title = `${name} – ${t(preset.desc)}`;
-    }
-    renderUserPresets();
+    $('user-presets').textContent = $('presets').textContent = '';
+    const n = userPresets.length, max = SCREWED_USER_PRESETS_MAX;
+    $('preset-mine').hidden = !n;
+    $('preset-count').textContent = n + ' / ' + max;
+    add.hidden = n >= max;
+    $('preset-limit').hidden = !add.hidden;
+    $('preset-limit').textContent = t('presetLimit', { n: max });
+    entries = [
+      { preset: draft, button: draftButton },
+      ...[...userPresets].reverse().map(p => entry(p, true)),
+      ...SCREWED_PRESETS.map(p => entry(p, false)),
+    ];
+    if (deleting) $('preset-question').textContent = t('presetQuestion', { name: deleting.name });
+    highlight(true);
   }
 
-  return { highlight, translate, replace };
+  function replace(next) {
+    userPresets = next;
+    translate();
+    if ((deleting && !next.some(p => p.id === deleting.id)) || (add.hidden && !form.hidden)) focusList();
+  }
+
+  // Сравниваем только выбранный пресет, даже когда несколько записей звучат одинаково.
+  let previous, changed;
+  function highlight(force = false) {
+    if (!active() && picker.getAttribute('aria-expanded') === 'true') menu.hidePopover();
+    const item = current(), preset = item?.preset;
+    const dirty = !!preset && preset !== draft && !screwedPresetActive(preset, s);
+    if (!force && previous === item && changed === dirty) return;
+    if (previous !== item || force) dismissTip();
+    previous = item;
+    changed = dirty;
+    const name = preset ? nameOf(preset) : t('presets');
+    $('preset-prefix').hidden = !preset || preset === draft;
+    $('preset-value').textContent = name;
+    picker.classList.toggle('dirty', dirty);
+    picker.ariaLabel = preset ? t('presetLabel') + ' ' + name + (dirty ? ', ' + t('presetChanged') : '') : t('presetChoose');
+    if (preset?.desc) setTip(picker, t(preset.desc));
+    else picker.removeAttribute('aria-description');
+    $('preset-actions').hidden = !dirty;
+    $('preset-restore').hidden = !dirty;
+    for (const option of entries) {
+      const selected = option === item;
+      option.button.setAttribute('aria-current', selected && !dirty);
+      if (selected && dirty) option.button.dataset.changed = t('presetChanged');
+      else delete option.button.dataset.changed;
+    }
+  }
+
+  function init(list, id) {
+    userPresets = list;
+    // До появления переключателя сохранялись только значения. Явно снятый выбор не восстанавливаем.
+    s.presetId = id ?? [...SCREWED_PRESETS, ...list].find(p => screwedPresetActive(p, s))?.id ?? '';
+    // После обновления первым снимком становятся текущие значения, включая ручные правки.
+    const initial = {};
+    if (id == null) initial.presetId = s.presetId;
+    if (!s.presetDraft) initial.presetDraft = s.presetDraft = screwedPresetValues(s);
+    if (Object.keys(initial).length) chrome.storage.local.set(initial);
+  }
+  return { highlight, translate, replace, init };
 }
 
 // сердечки у ползунков ставят рекомендуемое значение
@@ -240,7 +607,8 @@ $('restart').addEventListener('click', () => {
 
 $('reset').addEventListener('click', () => {
   // Язык и запомненные сайты не относятся к параметрам эффектов.
-  const { sites, lang, ...rest } = SCREWED_DEFAULTS;
+  effectPicker.dismiss();
+  const { sites, lang, ...rest } = panelDefaults;
   update(rest);
 });
 
@@ -253,7 +621,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
   let dirty = false;
   for (const key in changes) {
     if (!(key in s) || ranges.pending(key)) continue;
-    const value = changes[key].newValue ?? SCREWED_DEFAULTS[key];
+    const value = changes[key].newValue ?? panelDefaults[key];
     if (s[key] === value) continue;
     s[key] = value;
     dirty = true;
@@ -273,11 +641,15 @@ function applyLang() {
   for (const el of app.querySelectorAll('[data-i18n]')) el.textContent = t(el.dataset.i18n);
   for (const el of app.querySelectorAll('[data-i18n-placeholder]')) el.placeholder = t(el.dataset.i18nPlaceholder);
   presets.translate();
-  for (const el of app.querySelectorAll('[data-i18n-title]')) el.title = el.dataset.i18nName ? `${t(el.dataset.i18nName)} – ${t(el.dataset.i18nTitle)}` : t(el.dataset.i18nTitle);
+  for (const id of SCREWED_DRIFT_RANGES) renderDrift(id, $(id + '-out').textContent, true);
+  for (const el of app.querySelectorAll('[data-i18n-title]')) setTip(el, el.dataset.i18nName ? `${t(el.dataset.i18nName)} – ${t(el.dataset.i18nTitle)}` : t(el.dataset.i18nTitle));
   for (const el of app.querySelectorAll('[data-i18n-aria]')) el.setAttribute('aria-label', t(el.dataset.i18nAria));
   renderPopout();
   renderSleep();
   renderGlitch();
+  ambiencePicker.render();
+  texturePicker.render();
+  effectPicker.render();
 
   const select = $('lang');
   select.textContent = '';
@@ -404,8 +776,6 @@ function createSources() {
   return { live, resetTab, expire, target, hasStatus: () => frames.size > 0, pageUrl: () => frames.get(0)?.url };
 }
 
-let fmtSemisLang, fmtSemis;
-
 function setText(node, text) {
   if (node.textContent !== text) node.textContent = text;
 }
@@ -414,6 +784,7 @@ function renderLive() {
   if (view().document.hidden) return;
   const n = live();
   const playing = n.playing > 0 && n.rate !== null;
+  if (!mon) renderProgress(n);
 
   const scratching = monFresh() && mon.scratching;
   const braking = monFresh() && mon.braking;
@@ -439,7 +810,7 @@ function renderLive() {
   const text = !reachable ? t('unreachable')
     : track || n.title || (playing ? t('untitled') : t('nothingPlaying'));
   setText(title, text);
-  if (title.title !== text) title.title = text;
+  setTip(title, text);
   title.classList.toggle('empty', !reachable || !(track || n.title));
   setCover(reachable && n.meta ? n.meta.artwork : null);
 
@@ -447,15 +818,6 @@ function renderLive() {
   const showLive = active() && playing;
   const shown = showLive ? n.rate : s.speed;
   setText($('speed-out'), pct(shown));
-  // при падении тона показываем, на сколько полутонов он сдвинут: 70% ≈ −6,2
-  const semis = Math.round(12 * Math.log2(shown) * 10) / 10;
-  const lang = resolveLang(s.lang);
-  if (fmtSemisLang !== lang) {
-    fmtSemisLang = lang;
-    fmtSemis = new Intl.NumberFormat(lang, { maximumFractionDigits: 1, signDisplay: 'exceptZero' });
-  }
-  // число со знаком — островком слева направо, чтобы в арабском минус не уезжал за цифры
-  setText($('pitch-out'), t('semitones', { n: `\u2066${fmtSemis.format(semis)}\u2069` }));
   // пластинка крутится, только когда что-то играет и расширение включено
   const target = playing && active() ? n.rate * RPM * 6 : 0;
   visuals.setSpeed(target, scratching);
@@ -466,7 +828,9 @@ function ping() {
   if (activeTabId === null) return;
   const sequence = ++pingSequence;
   sources.expire();
-  chrome.tabs.sendMessage(activeTabId, { type: SCREWED_MSG.ping, tabId: activeTabId })
+  chrome.tabs.sendMessage(activeTabId, {
+    type: SCREWED_MSG.ping, tabId: activeTabId, spectrum: !still && !view().document.hidden,
+  })
     .then(() => {
       if (sequence !== pingSequence) return;
       reachable = true;
@@ -516,10 +880,10 @@ const seek = $('seek');
 let seeking = false;   // пользователь тянет ползунок — не перебиваем его
 let holdUntil = 0;     // после перемотки страница ещё мгновение шлёт старое время
 
-const fmt = sec => {
+const fmt = (sec, duration = sec) => {
   sec = Math.max(0, Math.floor(sec));
   const h = Math.floor(sec / 3600), m = Math.floor(sec / 60) % 60, s2 = String(sec % 60).padStart(2, '0');
-  return h ? `${h}:${String(m).padStart(2, '0')}:${s2}` : `${m}:${s2}`;
+  return (duration >= 3600 ? h + ':' : '') + String(m).padStart(2, '0') + ':' + s2;
 };
 
 function onMonitor(msg, frameId) {
@@ -529,32 +893,31 @@ function onMonitor(msg, frameId) {
   const take = !mon || mon.frameId === frameId || !monFresh() || (mon.paused && !msg.paused);
   if (!take) return;
   if (mon && mon.frameId !== frameId) visuals.reset();
-  // Пики и позиция приходят чаще, чем меняется состояние плеера.
+  // Спектр и позиция приходят чаще, чем меняется состояние плеера.
   const changed = !monFresh() || mon.frameId !== frameId || mon.rate !== msg.rate ||
     mon.paused !== msg.paused || mon.scratching !== msg.scratching || mon.braking !== msg.braking;
   mon = { ...msg, frameId, at: now };
   if (view().document.hidden) return;
-  visuals.receive(msg, now);
+  if (!msg.paused && !still) requestSpin();
   renderProgress();
   if (changed) renderLive();
 }
 
-function renderProgress() {
+function renderProgress(source) {
   if (view().document.hidden) return;
   const row = $('progress');
   const hint = $('wave-hint');
+  // До первого снимка плеера уже может быть известен трек в тишине.
   if (!mon) {
-    row.hidden = true;
-    hint.hidden = true;
-    return;
-  }
-  if (row.hidden) row.hidden = false;
+    const n = source || live();
+    row.hidden = !reachable || !n.media || n.playing > 0;
+  } else if (row.hidden) row.hidden = false;
 
-  // выключено: прогресс в ноль, кнопка — «играть»
-  if (!active()) {
+  if (!mon || !active() || mon.ready === false) {
+    seek.disabled = true;
     seek.value = 0;
     seek.style.setProperty('--fill', '0%');
-    setText($('time'), '');
+    setText($('time'), '--:-- / --:--');
     $('playpause').classList.add('paused');
     $('playpause').setAttribute('aria-label', t('play'));
     hint.hidden = true;
@@ -566,22 +929,16 @@ function renderProgress() {
   const label = mon.paused ? t('play') : t('pause');
   if (pp.getAttribute('aria-label') !== label) pp.setAttribute('aria-label', label);
 
-  // плеер есть, но трек в него ещё не загружен: кнопка «играть» есть, перематывать нечего
-  const empty = mon.ready === false;
-  const isLive = !empty && mon.d === null;
-  if (seek.disabled !== (empty || isLive)) seek.disabled = empty || isLive;
-  if (empty) {
-    seek.value = 0;
-    seek.style.setProperty('--fill', '0%');
-    setText($('time'), '');
-  } else if (isLive) {
+  const isLive = mon.d === null;
+  if (seek.disabled !== isLive) seek.disabled = isLive;
+  if (isLive) {
     seek.style.setProperty('--fill', '100%');
     setText($('time'), `${t('live')} · ${fmt(mon.t)}`);
   } else if (!seeking && performance.now() > holdUntil) {
     if (seek.max !== String(mon.d)) seek.max = mon.d;
     seek.value = mon.t;
     seek.style.setProperty('--fill', `${(mon.t / mon.d) * 100}%`);
-    setText($('time'), `${fmt(mon.t)} / ${fmt(mon.d)}`);
+    setText($('time'), `${fmt(mon.t, mon.d)} / ${fmt(mon.d)}`);
   }
 
   const reason = mon.wave === 'blocked' ? t('waveBlocked')
@@ -609,7 +966,7 @@ function renderSleep() {
   btn.setAttribute('aria-pressed', !!sleepEnd);
   n.hidden = !sleepEnd;
   n.textContent = sleepEnd ? Math.max(1, left) : '';
-  btn.title = `${t('sleep')} – ${sleepEnd ? t('sleepLeft', { n: Math.max(1, left) }) + '. ' : ''}${t('sleepTip')}`;
+  setTip(btn, `${t('sleep')} – ${sleepEnd ? t('sleepLeft', { n: Math.max(1, left) }) + '. ' : ''}${t('sleepTip')}`);
 }
 function sleepTick() {
   if (Date.now() < sleepEnd) return renderSleep();
@@ -655,7 +1012,7 @@ seek.addEventListener('input', () => {
   seeking = true;
   const t = Number(seek.value);
   seek.style.setProperty('--fill', `${(t / Number(seek.max)) * 100}%`);
-  $('time').textContent = `${fmt(t)} / ${fmt(Number(seek.max))}`;
+  $('time').textContent = `${fmt(t, Number(seek.max))} / ${fmt(Number(seek.max))}`;
   if (seekScratch) sendThrottled('scratch-move', { time: t });
 });
 seek.addEventListener('change', () => {
@@ -699,30 +1056,14 @@ $('playpause').addEventListener('click', () => {
 
 function createVisuals() {
   let spinTarget = 0; // град/с
-  // ---------- живая волна ----------
-  const WAVE_KEEP = 600;
-  const COL = 3;            // ширина столбика на один пик, px
-  const BATCH = 2;          // пиков в одном сообщении от страницы
-  const BATCH_MS = 100;
-  const PEAKS_PER_SEC = 1000 * BATCH / BATCH_MS;
-  const wave = [];
-  let lastPeaksAt = 0;
-  let scratchShift = 0;     // на сколько пиков пластинку увели от места захвата (назад — минус)
-  let shownShift = 0;       // то же, сглаженное для отрисовки
-
-  // Пластинку отпустили: звук пойдёт с нового места, поэтому волну правее иглы отрезаем,
-  // а если увели вперёд — оставляем пустой промежуток.
-  function settleScratch() {
-    const n = Math.round(scratchShift);
-    scratchShift = shownShift = 0;
-    if (n < 0) wave.length = Math.max(0, wave.length + n);
-    else for (let i = Math.min(n, WAVE_KEEP); i > 0; i--) wave.push(0);
-  }
+  // Два ряда по пять полос. Между ними остаётся просвет, как между строками трека.
+  const idleHeights = [3, 5, 8, 6, 3, 3, 5, 4, 6, 3];
+  const levels = new Float32Array(idleHeights.length);
+  let lastDraw = 0, activity = 0;
   const canvas = $('wave');
   const wctx = canvas.getContext('2d');
 
   let w = 0, h = 0, dpr = 0, sizeDirty = true, waveDirty = true;
-  let wasFlowing = false;
   function invalidateWave() {
     sizeDirty = waveDirty = true;
     requestSpin();
@@ -732,7 +1073,9 @@ function createVisuals() {
   }
 
   function drawWave(now) {
-    const flowing = !!(monFresh() && !mon.paused && mon.wave === 'ok');
+    // Анализатор может присылать нули и во время воспроизведения.
+    const flowing = !still && active() && monFresh() && !mon.paused && mon.wave === 'ok' &&
+      mon.spectrum?.some(level => level >= 3);
     const scale = view().devicePixelRatio || 1;
     if (sizeDirty || dpr !== scale) {
       dpr = scale;
@@ -744,40 +1087,34 @@ function createVisuals() {
       sizeDirty = false;
       waveDirty = true;
     }
-    if (!waveDirty && !flowing && !wasFlowing) return;
-    wasFlowing = flowing;
+    if (!waveDirty && !flowing && !activity) return;
     waveDirty = false;
     wctx.clearRect(0, 0, w, h);
-
-    const mid = h / 2;
-    wctx.fillStyle = rgba(waveColors.line, 1);
-    wctx.fillRect(0, mid - 0.5, w, 1);
-
-    // между пакетами плавно сдвигаем волну, чтобы она текла, а не прыгала
-    const scratching = flowing && mon.scratching;
-    const offset = flowing && !scratching ? Math.min(1, (now - lastPeaksAt) / BATCH_MS) * COL * BATCH : 0;
-    // данные о скретче приходят реже кадров — догоняем плавно
-    shownShift = still ? scratchShift : shownShift + (scratchShift - shownShift) * 0.35;
-
-    // волна нейтральная; акцентом — только игла
-    wctx.fillStyle = rgba(waveColors.fg, flowing ? 0.5 : 0.28);
-
-    for (let i = wave.length - 1, x = w - COL - offset - shownShift * COL; i >= 0 && x > -COL; i--, x -= COL) {
-      const amp = wave[i] * (mid - 3);
-      const bar = Math.max(1, amp);
-      wctx.fillRect(x, mid - bar, COL - 1, bar * 2);
-    }
-
-    // «игла» справа — здесь звучит сейчас
-    if (flowing) {
-      wctx.fillStyle = rgba(waveColors.pink, 1);
-      wctx.fillRect(w - 1.5, 0, 1.5, h);
+    const dt = activity ? Math.max(0, now - lastDraw) : 1000 / 30;
+    lastDraw = now;
+    const bar = Math.max(1, Math.round(w * dpr / 10) / dpr);
+    const upper = Math.round(h * 0.48), lower = Math.round(h * 0.69);
+    // С тем же сглаживанием меняем силуэт и яркость обоих рядов.
+    const attack = 1 - Math.exp(-dt / 40);
+    const release = 1 - Math.exp(-dt / 110);
+    activity += flowing ? (1 - activity) * attack : -activity * release;
+    if (activity < 0.01) activity = 0;
+    if (activity > 0.99) activity = 1;
+    for (let i = 0; i < levels.length; i++) {
+      const target = flowing ? mon.spectrum[i] / 255 : 0;
+      const v = levels[i] + (target - levels[i]) * (target > levels[i] ? attack : release);
+      levels[i] = !activity || v < 0.01 ? 0 : v;
+      if (i === 0) wctx.fillStyle = rgba(waveColors.fg, 0.38 + activity * 0.37);
+      if (i === 5) wctx.fillStyle = rgba(waveColors.fg, 0.26 + activity * 0.22);
+      const x = Math.round((i % 5) * (w - bar) * dpr / 4) / dpr;
+      const base = idleHeights[i] + (2 - idleHeights[i]) * activity;
+      const height = base + levels[i] * ((i < 5 ? upper : h - lower) - 2);
+      wctx.fillRect(x, i < 5 ? upper - height : lower, bar, height);
     }
   }
 
   // ---------- пластинка ----------
   const record = $('record');
-  const still = matchMedia('(prefers-reduced-motion: reduce)').matches || isLite;
   let angle = 0, omega = 0, last = performance.now();
 
   let spinFrame = null, spinWindow = null;
@@ -798,7 +1135,7 @@ function createVisuals() {
     spinFrame = win.requestAnimationFrame(spin);
   }
   function spin() {
-    // Окно PiP имеет своё начало отсчёта. Пики и кадры сравниваем по часам панели.
+    // Окно PiP имеет своё начало отсчёта. Данные и кадры сравниваем по часам панели.
     const now = performance.now();
     spinFrame = null;
     if (view().document.hidden) return;
@@ -826,7 +1163,7 @@ function createVisuals() {
       nextWave = manual ? 0 : deadline(now, nextWave, 1000 / 30);
       drawWave(now);
     }
-    if (spinTarget || omega || grab) requestSpin();
+    if (spinTarget || omega || grab || activity) requestSpin();
   }
 
   // ---------- скретч пластинкой ----------
@@ -906,9 +1243,9 @@ function createVisuals() {
 
   function reset() {
     waveDirty = true;
-    if (wave.length || wasFlowing) requestSpin();
-    wave.length = 0;
-    shownShift = scratchShift = 0;
+    levels.fill(0);
+    activity = 0;
+    requestSpin();
   }
 
   function setSpeed(target, scratching) {
@@ -917,21 +1254,7 @@ function createVisuals() {
     spinTarget = target;
   }
 
-  function receive(msg, now) {
-    if (isLite) return;
-    // Скретч: новые пики не дописываем — уже нарисованная волна ездит за пластинкой назад и вперёд
-    if (msg.scratching) scratchShift = msg.shift * PEAKS_PER_SEC;
-    else settleScratch();
-    if (!msg.paused && !msg.scratching && msg.peaks.length) {
-      for (const peak of msg.peaks) wave.push(Math.pow(peak, 0.6));
-      if (msg.wave === 'ok') waveDirty = true;
-      if (wave.length > WAVE_KEEP) wave.splice(0, wave.length - WAVE_KEEP);
-      lastPeaksAt = now;
-    }
-    if (still) drawWave(now); // без анимации перерисовываем только по приходу данных
-  }
-
-  return { requestSpin, invalidateWave, setCover, reset, setSpeed, receive };
+  return { requestSpin, invalidateWave, setCover, reset, setSpeed };
 }
 
 function createTheme() {
@@ -1066,9 +1389,7 @@ function createTheme() {
 
   function readWaveColors() {
     const st = getComputedStyle(document.documentElement);
-    for (const name of ['fg', 'line', 'pink']) {
-      waveColors[name] = parseColor(st.getPropertyValue(`--${name}`).trim()) || DEFAULT_ACCENT;
-    }
+    waveColors.fg = parseColor(st.getPropertyValue('--fg').trim()) || DEFAULT_ACCENT;
   }
 
   function applyPalette(palette) {
@@ -1343,7 +1664,7 @@ function createMiniPlayer() {
   function renderPopout() {
     const btn = $('popout');
     const label = pipWin ? t('popIn') : t('popOut');
-    btn.title = label;
+    setTip(btn, label);
     btn.setAttribute('aria-label', label);
     btn.setAttribute('aria-pressed', String(!!pipWin));
     document.getElementById('popped-text').textContent = t('poppedOut');
@@ -1543,9 +1864,18 @@ function createPanelConnection() {
 
 // Запуск после регистрации обработчиков и инициализации компонентов.
 screwedMigrate();
-chrome.storage.local.get({ ...SCREWED_DEFAULTS, welcomed: true }, ({ welcomed: seen, ...saved }) => {
+chrome.storage.local.get({ ...panelDefaults, presetId: null, presetDraft: null, [SCREWED_USER_PRESETS_KEY]: [], welcomed: true }, ({
+  welcomed: seen, presetId, [SCREWED_USER_PRESETS_KEY]: userPresets, ...saved
+}) => {
   Object.assign(s, saved);
+  // Старая «стена» остаётся на панели даже после перевода ручки в ноль.
+  const order = screwedEffectOrder(s);
+  if (!Array.isArray(s.effectOrder) || order.join() !== s.effectOrder.join()) {
+    s.effectOrder = order;
+    chrome.storage.local.set({ effectOrder: order });
+  }
   s.glitch = screwedGlitchSnap(s.glitch); // ползунок и кнопка «вкл = 1» из прошлых версий – ближайшая ступень (вкл – x3)
+  presets.init(userPresets, presetId);
   welcomed = seen;
   loaded = true;
   welcome();

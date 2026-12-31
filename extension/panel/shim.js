@@ -2,7 +2,7 @@
 // Панель (panel.js) думает, что работает внутри расширения; здесь вместо Chrome —
 // localStorage в памяти и одна вымышленная вкладка. Демо-трек шлёт panel.js
 // сообщения «от вкладки» через window.__emit (см. demo.js).
-// Правь только вместе со store/src/serve.js — там тот же набор заглушек для стенда.
+// Правь только вместе со store/render/serve.js — там тот же набор заглушек для стенда.
 (() => {
   const store = {};
   const changed = [];
@@ -14,7 +14,7 @@
         get(d, cb) {
           const out = {};
           if (Array.isArray(d)) { for (const k of d) if (k in store) out[k] = store[k]; }
-          else Object.assign(out, d, store);
+          else for (const k in d) out[k] = k in store ? store[k] : d[k];
           setTimeout(() => cb(out), 0);
         },
         remove(keys) { for (const k of [].concat(keys)) delete store[k]; },
@@ -39,7 +39,10 @@
       query: async () => [{ id: 1, index: 0, url: 'https://site.test/' }],
       get: async () => ({ id: 1, index: 0, url: 'https://site.test/' }),
       reload: async () => {},
-      sendMessage: async () => true,
+      sendMessage: async (id, msg) => {
+        if (msg.type === 'screwed:control') window.__demoControl?.(msg);
+        return true;
+      },
       onActivated: { addListener() {} },
       onUpdated: { addListener() {} },
       onRemoved: { addListener() {} },

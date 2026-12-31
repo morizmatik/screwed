@@ -1,7 +1,7 @@
 /* Панель Screwed.
    Нейтральная основа берётся у сайта: фон, текст, линии. Акцент сайта — только там,
    где звук или действие: «играть», прогресс, заливка ползунков, главный выключатель.
-   Иерархия сверху вниз: что играет → главный инструмент (скорость) → эффекты → справка. */
+   Иерархия сверху вниз: что играет → скорость → пресеты и эффекты → справка. */
 @import url("palette.css");
 
 :root {
@@ -41,7 +41,27 @@ button, select, input { font: inherit; color: inherit; }
 /* выключено: всё, кроме выключателя, приглушено и не реагирует (inert ставит panel.js) */
 #app [inert] { opacity: .4; }
 /* на странице нет медиа — инструменту нечем управлять */
-#app.no-media .deck { opacity: .4; }
+#app.no-media :is(.platter, .deck) { opacity: .4; }
+
+/* Одна подсказка для всей панели, в том числе для меню в верхнем слое. */
+#panel-tooltip {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  max-width: min(260px, 100vw - 16px);
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--bg), var(--fg) 12%);
+  color: var(--fg);
+  font: 12px/1.35 var(--font);
+  text-align: start;
+  overflow-wrap: anywhere;
+  box-shadow: 0 3px 14px #0003;
+  pointer-events: none;
+}
+
+#panel-tooltip strong { display: block; font-weight: 650; line-height: 1.5; }
 
 /* ---------- шапка ---------- */
 header {
@@ -152,18 +172,25 @@ header {
 #app.lost .rescue .text-btn:hover { filter: brightness(1.1); }
 
 /* ---------- что играет ---------- */
-.now { margin-top: 10px; }
-
-.track { display: flex; align-items: center; gap: 10px; }
-.track-text { min-width: 0; }
+.now {
+  --disc-size: clamp(48px, 16vw, 62px);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 9px;
+  margin-top: 12px;
+}
+.track { grid-column: 2; display: flex; gap: 6px; align-items: center; min-width: 0; }
+.track-text { flex: 1; min-width: 0; }
+.transport { grid-area: 1 / 3; display: flex; align-items: center; justify-content: space-between; min-width: 80px; }
 
 /* «играть» — главное действие, поэтому акцентом сайта */
 .pp {
   flex: none;
   display: grid;
   place-items: center;
-  width: 34px;
-  height: 34px;
+  width: 28px;
+  height: 28px;
   padding: 0;
   border: 0;
   border-radius: 50%;
@@ -183,44 +210,37 @@ header {
 .skip:hover, .skip:focus-visible { color: var(--fg); }
 .skip svg { width: 12px; height: 12px; fill: currentColor; }
 /* управлять нечем — кнопок нет */
-.now:has(#progress[hidden]) .pp, .now:has(#progress[hidden]) .skip { display: none; }
+.now:has(#progress[hidden]) .transport { display: none; }
+.now:has(#progress[hidden]) .track { grid-area: 1 / 2 / 3 / -1; }
 
 .title {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 15px;
-  font-weight: 600;
+  font-size: 14px;
+  line-height: 18px;
+  font-weight: 650;
 }
 .title.empty { font-weight: 400; color: var(--muted); }
 
-.now-row { display: flex; min-width: 0; font-size: 13px; color: var(--muted); }
-.host { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.state { flex: none; text-transform: lowercase; }
-.host:not(:empty) + .state::before { content: "·"; margin: 0 5px; }
-.state.playing { color: var(--fg); }
+.now-row { display: flex; font-size: 11px; line-height: 14px; color: var(--muted); }
+.host, .state { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.state { flex-shrink: 0; max-width: 100%; text-transform: lowercase; }
+.host:not(:empty) + .state::before { content: "·"; margin: 0 4px; }
 
-.note { margin-top: 4px; font-size: 13px; color: var(--muted); }
-.note[hidden] { display: none; }
+.note, .wave-hint { grid-column: 1 / -1; margin-top: 4px; color: var(--muted); }
+.wave-hint { font-size: 11px; }
+.wave { flex: none; width: 17px; height: 32px; }
+.progress:not([hidden]) { display: contents; }
+.time { grid-area: 2 / 3; font: 11px/16px system-ui, sans-serif; font-variant-numeric: tabular-nums; color: var(--muted); text-align: center; white-space: nowrap; }
 
-/* живая волна: новые пики появляются справа, у иглы. Перемотка — вплотную под ней */
-.wave { position: relative; height: 36px; margin-top: 10px; }
-.wave canvas { display: block; width: 100%; height: 100%; }
-.wave-hint {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  font-size: 11px;
-  line-height: 1.3;
-  color: var(--muted);
-  background: var(--bg);
+@media (max-width: 330px) {
+  .now { column-gap: 5px; }
+  .track { gap: 4px; }
+  .title { font-size: 13px; }
+  .wave { width: 14px; }
+  .time { font-size: 10px; }
 }
-.wave-hint[hidden] { display: none; }
-
-.progress { display: flex; align-items: center; gap: 10px; }
-.progress[hidden] { display: none; }
-.time { flex: none; font-size: 11px; color: var(--muted); }
 
 /* ---------- ползунки ----------
    Один язык на все: дорожка с акцентной заливкой до ручки и круглая ручка цвета текста
@@ -253,23 +273,16 @@ input[type=range]::-webkit-slider-thumb {
 }
 input[type=range]:focus-visible { outline-offset: 0; border-radius: 4px; }
 
-#seek { flex: 1; min-width: 0; height: 16px; }
+#seek { grid-area: 2 / 2; min-width: 0; height: 16px; }
 #seek::-webkit-slider-thumb { width: 12px; height: 12px; margin-top: -4.500px; }
 #seek:disabled { cursor: default; }
 #seek:disabled::-webkit-slider-thumb { display: none; }
 
-/* ---------- главный инструмент: пластинка и скорость ---------- */
-.deck {
-  display: grid;
-  grid-template-columns: 92px 1fr;
-  gap: 14px;
-  align-items: center;
-  margin-top: 16px;
-}
-
+/* ---------- пластинка и скорость ---------- */
 .platter {
-  width: 92px;
-  height: 92px;
+  grid-area: 1 / 1 / 3 / 2;
+  width: var(--disc-size);
+  height: var(--disc-size);
   border-radius: 50%;
   cursor: grab;
   touch-action: none;
@@ -311,23 +324,30 @@ input[type=range]:focus-visible { outline-offset: 0; border-radius: 4px; }
   background: var(--bg);
 }
 
-/* число, подпись и ползунок читаются как один контрол: общий левый край, плотные отступы */
-.readout { display: flex; align-items: flex-end; gap: 8px; }
-.digits {
-  font: 700 40px/.9 var(--font-display);
-  letter-spacing: -.04em;
+.deck {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr) 56px;
+  align-items: center;
+  gap: 10px;
+  margin-top: 16px;
+  padding-bottom: 8px;
 }
-.readout-text { display: flex; flex-direction: column; padding-bottom: 1px; font-size: 13px; line-height: 1.3; }
-.sub { color: var(--muted); }
-#pitch-out { white-space: nowrap; }
-
-#speed { margin-top: 8px; height: 22px; }
+.deck label { font-size: 15px; font-weight: 650; }
+.digits {
+  font: 700 20px/1.1 var(--font-display);
+  letter-spacing: -.035em;
+  justify-self: end;
+  font-variant-numeric: tabular-nums;
+}
+.speed { position: relative; }
+#speed { height: 22px; }
 #speed::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; }
-#speed::-webkit-slider-thumb { width: 18px; height: 18px; margin-top: -7px; }
+#speed::-webkit-slider-thumb { width: 16px; height: 16px; margin-top: -6px; }
 .scale {
-  position: relative;
+  position: absolute;
+  inset: 20px 0 auto;
   height: 13px;
-  margin: 0 9px; /* половина ширины ручки */
+  margin: 0 8px; /* половина ширины ручки */
   font-size: 11px;
   line-height: 13px;
   color: var(--muted);
@@ -335,6 +355,13 @@ input[type=range]:focus-visible { outline-offset: 0; border-radius: 4px; }
 .scale > * { position: absolute; left: calc(var(--p) * 100%); transform: translateX(-50%); }
 /* 100% — обычная скорость, точка отсчёта */
 .scale .ref { color: var(--fg); }
+.scale span { pointer-events: none; }
+@media (max-width: 320px) {
+  .deck { grid-template-columns: 80px minmax(0, 1fr) 50px; gap: 6px; }
+  .deck label { font-size: 13px; }
+  .digits { font-size: 18px; }
+  .scale { font-size: 10px; }
+}
 /* Сердечко — рекомендуемое значение, оно же по умолчанию: 80% скорости, 15% жевания, 40% тёмного тона, 60% шума.
    Нажатие ставит его. Пока стоит другое значение, сердечко приглушено и не лезет в глаза;
    акцентным становится, когда значение выбрано (и при наведении — как приглашение нажать). */
@@ -366,9 +393,6 @@ input[type=range]:focus-visible { outline-offset: 0; border-radius: 4px; }
 /* значение уже стоит: нажимать нечего, а ручку ползунка сердечко заслонять не должно */
 .slider .fav.on { pointer-events: none; }
 
-/* ---------- пресеты ---------- */
-.presets { margin-top: 16px; }
-.preset-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
 .preset {
   min-height: 24px;
   padding: 3px 10px;
@@ -376,38 +400,165 @@ input[type=range]:focus-visible { outline-offset: 0; border-radius: 4px; }
   color: var(--muted);
   cursor: pointer;
 }
-.preset.user { display: inline-flex; padding: 0; overflow: hidden; }
-.preset.user button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
-.preset.user button:focus-visible { outline-offset: -2px; }
-.preset.user button:first-child { padding-block: 3px; padding-inline: 10px 4px; }
-.preset.user .del { padding-block: 3px; padding-inline: 2px 8px; opacity: .6; }
-.preset.user .del:hover { opacity: 1; }
-.preset.add { min-width: 30px; }
-.preset .ico { display: block; width: 14px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.300; stroke-linecap: round; stroke-linejoin: round; }
-.preset .ico.solid { fill: currentColor; stroke: none; }
-.contents { display: contents; }
-.preset-save { display: flex; gap: 6px; margin-top: 6px; }
-.preset-save[hidden] { display: none; }
-.preset-save input { flex: 1; min-width: 0; padding: 3px 10px; font: inherit; font-size: 12px; color: var(--fg); }
-.preset-save input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* Пресет и добавление эффекта делят одну строку под шкалой скорости. */
+.effects { margin-top: 16px; }
+.effect-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 7px;
+}
+.effect-heading svg {
+  flex: none; width: 13px; height: 13px;
+  fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round;
+}
+#preset-browser {
+  display: flex; flex: 1; min-width: 0; max-width: 218px;
+  border-radius: 20px; background: color-mix(in srgb, var(--fg) 10%, transparent);
+}
+#preset-browser button, #effect-add:not([hidden]) {
+  display: flex; align-items: center; justify-content: center;
+  height: 28px; border-radius: 20px; cursor: pointer; white-space: nowrap;
+}
+#preset-browser button {
+  flex: 0 0 25px; padding: 0; border: 0;
+  color: var(--muted); background: transparent;
+}
+#preset-browser #preset-picker {
+  flex: 1; min-width: 0; gap: 5px; padding-inline: 2px;
+  color: var(--fg); font-weight: 600;
+}
+#preset-prefix { font-size: 12px; color: var(--muted); font-weight: 450; }
+#preset-value { overflow: hidden; text-overflow: ellipsis; }
+#preset-picker svg { order: 1; width: 12px; color: var(--muted); }
+#preset-picker[aria-expanded="true"] svg { transform: rotate(180deg); }
+#preset-picker.dirty::after { content: ''; flex: none; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
+[dir="rtl"] :is(#preset-prev, #preset-next) svg { transform: scaleX(-1); }
+#effect-add {
+  flex: none; padding-block: 0; padding-inline: 11px 8px; gap: 7px;
+  font-size: 12.5px; font-weight: 600; color: var(--fg);
+}
+#effect-add svg { color: var(--accent); width: 14px; height: 14px; stroke-width: 2; }
+#preset-browser button:is(:hover, :focus-visible, [aria-expanded="true"]), #effect-add[aria-expanded="true"] {
+  color: var(--fg); background: color-mix(in srgb, var(--fg) 10%, transparent);
+}
+@media (max-width: 365px) {
+  .effect-heading { gap: 7px; }
+  #preset-prefix { display: none; }
+  #preset-browser button { flex-basis: 21px; }
+  #preset-browser #preset-picker, #effect-add { font-size: 12px; gap: 3px; }
+  #effect-add { padding-inline: 8px; }
+}
+@media (max-width: 320px) {
+  #preset-browser button { flex-basis: 20px; }
+  #effect-add { font-size: 11.5px; }
+}
+
+:is(#effect-menu, #preset-menu):popover-open {
+  display: flex; flex-direction: column; padding: 1px; overflow: auto; font-size: 13px;
+}
+:is(#effect-menu, #preset-menu) button {
+  text-align: start; color: inherit; background: none; border: 0; cursor: pointer;
+  min-height: 28px; padding: 4px 9px; border-radius: 7px; outline-offset: -2px;
+}
+:is(#effect-menu, #preset-menu) button:hover {
+  background: color-mix(in srgb, var(--fg) 7%, transparent);
+}
+.picker-bar, .preset-caption, .preset-save label, #preset-actions:not([hidden]), .preset-buttons {
+  display: flex; align-items: center; justify-content: space-between; gap: 4px;
+}
+.picker-bar {
+  flex: none; padding: 4px 7px 5px;
+}
+#effect-menu .picker-bar { padding-inline-start: 13px; }
+:is(#effect-menu, #preset-menu) .picker-close {
+  padding: 0; min-height: 24px; width: 24px; text-align: center; font-size: 18px; color: var(--muted);
+}
+.effect-grid, #preset-scroll {
+  overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; min-height: 30px;
+}
+.effect-grid {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px 3px; padding: 4px 5px 7px;
+}
+#effect-menu .effect-grid button {
+  font-size: 12.5px; padding-inline: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+#effect-menu .effect-grid button:is(:hover, :focus-visible), .preset-item:has([aria-current="true"]) {
+  color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+#preset-list:not([hidden]) { display: flex; flex-direction: column; min-height: 100px; }
+.preset-item.draft { margin: 5px 7px 0; }
+#preset-draft span { flex: 1; }
+#preset-scroll { position: relative; padding: 0 7px 4px; }
+#preset-menu #preset-add { width: 100%; color: var(--accent); font-weight: 600; }
+#preset-add span:first-child { font-size: 16px; margin-inline-end: 4px; }
+#preset-limit, .preset-caption { padding: 7px 9px 3px; font-size: 11.5px; color: var(--muted); }
+.preset-item { display: flex; align-items: center; border-radius: 7px; }
+.preset-item button:first-child {
+  flex: 1; display: flex; justify-content: space-between; align-items: center; gap: 6px;
+  min-width: 0; overflow-wrap: anywhere;
+}
+.preset-item [aria-current="true"] { font-weight: 600; }
+.preset-item [aria-current="true"]::after { content: "✓"; }
+.preset-item [data-changed]::after { content: attr(data-changed); color: var(--muted); font-size: 11px; }
+#preset-menu .preset-remove { color: var(--muted); display: grid; place-items: center; }
+#preset-actions {
+  flex: none; padding: 5px 7px 4px; font-size: 12px; justify-content: flex-end;
+}
+#preset-menu #preset-restore { color: var(--accent); text-align: end; }
+.preset-save, #preset-confirm { padding: 14px; overflow-wrap: anywhere; }
+.preset-save .picker-bar { padding: 0; font-size: 15px; }
+.preset-save p, #preset-confirm p { margin: 6px 0 16px; }
+.preset-save p, #preset-length { color: var(--muted); font-size: 12px; }
+.preset-save input { width: 100%; margin-top: 6px; padding: 9px 10px; border-radius: 8px; font-size: 14px; }
+.preset-save input:focus { outline: 1px solid var(--accent); }
+.preset-buttons { justify-content: flex-end; gap: 8px; margin-top: 14px; }
+#preset-menu .preset-buttons button { padding: 7px 12px; border-radius: 18px; }
+#preset-menu #preset-submit { color: var(--on-accent); background: var(--accent); font-weight: 650; }
+#preset-submit:disabled { opacity: .4; cursor: default; }
+#preset-menu #preset-delete { color: #ffac9f; background: #402322; }
 
 /* ---------- эффекты ---------- */
-.effects { margin-top: 16px; }
-.group {
-  margin: 0 0 2px;
-  font-size: 13px;
-  font-weight: 400;
-  color: var(--muted);
+#effect-undo { color: var(--accent); min-height: 24px; flex: none; }
+#effect-notice:not([hidden]) {
+  position: fixed; inset-inline: 12px; bottom: 14px; z-index: 5;
+  margin: auto; width: fit-content; max-width: calc(100% - 24px);
+  display: flex; align-items: center; gap: 14px; padding: 6px 12px;
+  background: color-mix(in srgb, var(--bg), var(--fg) 10%);
+  border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 6px 20px #0003;
+}
+.row.extra[hidden] { display: none; }
+/* Подложка шире сетки, подписи и проценты остаются в своих колонках. */
+.row.extra {
+  grid-template-columns: 96px minmax(0, 1fr) 24px 44px;
+  margin-inline: -8px;
+  padding-inline: 8px;
+  border-radius: 6px;
+}
+.row.extra .remove-effect { justify-self: center; }
+.row.extra:is(:hover, :has(:focus-visible)) { background: color-mix(in srgb, var(--fg) 6%, transparent); }
+.remove-effect {
+  opacity: 0; border: 0; border-radius: 50%; width: 24px; height: 24px; padding: 0;
+  background: color-mix(in srgb, var(--fg) 9%, transparent);
+  font-size: 18px; line-height: 1; cursor: pointer;
+}
+.extra:is(:hover, :has(:focus-visible)) .remove-effect, .extra:is(:hover, :has(:focus-visible)) .name { opacity: 1; color: var(--accent); }
+.remove-effect:hover { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+@media (hover: none), (any-pointer: coarse) { .remove-effect { opacity: 1; } }
+#bass::-webkit-slider-runnable-track {
+  background: linear-gradient(90deg, var(--line) min(50%, var(--fill)), var(--accent) min(50%, var(--fill)),
+    var(--accent) max(50%, var(--fill)), var(--line) max(50%, var(--fill)));
 }
 .row {
   display: grid;
-  grid-template-columns: 96px 1fr 32px; /* «Cinta mascada», «Bande mâchée» шире 88px */
+  grid-template-columns: 96px minmax(0, 1fr) 44px; /* «Cinta mascada», «Bande mâchée» шире 88px */
   align-items: center;
   gap: 10px;
   min-height: 30px;
 }
-.row.vinyl { grid-template-columns: 96px 1fr auto 32px; }
-/* переключатель-иконка (плавающий тон, винил-треск): горит, когда включён */
+/* переключатель-иконка: горит, когда включён */
 .icon-sw { position: relative; display: grid; place-items: center; width: 28px; height: 24px; color: var(--muted); cursor: pointer; }
 .icon-sw input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
 .icon-sw svg { width: 14px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.500; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
@@ -439,6 +590,58 @@ input[type=range]:focus-visible { outline-offset: 0; border-radius: 4px; }
 .mode button:hover:not(:disabled), .mode button:focus-visible { color: var(--fg); }
 .mode button.on { background: var(--line); color: var(--fg); }
 .mode button:disabled { opacity: .4; cursor: default; }
+/* Обе строки сохраняют ширину дорожки при смене записи. */
+.ambience > .preset, :is(#ambience-menu, #texture-menu) button {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+}
+.ambience > .preset { justify-self: start; max-width: 100%; padding-inline: 5px; gap: 3px; }
+.ambience > .preset span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ambience svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ambience .scene-icon { width: 14px; height: 14px; }
+.ambience .chevron { width: 11px; height: 11px; }
+.ambience:has(:popover-open) .chevron { transform: rotate(180deg); }
+:is(#ambience-menu, #texture-menu, #effect-menu, #preset-menu) {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  box-sizing: border-box;
+  padding: 5px;
+  background: color-mix(in srgb, var(--bg), var(--fg) 10%);
+  color: var(--fg);
+  border: 0;
+  border-radius: 12px;
+  box-shadow: 0 6px 20px #0003;
+}
+:is(#ambience-menu, #texture-menu) button {
+  width: 100%;
+  gap: 9px;
+  height: 30px;
+  padding: 0 9px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+}
+:is(#ambience-menu, #texture-menu) button[aria-checked="true"]::after { content: "✓"; margin-inline-start: auto; color: var(--accent); }
+:is(#ambience-menu, #texture-menu) button:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+}
+
+#row-lofiTape .name { font-size: 12px; }
 .row .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* эффект без силы — только включён или нет: название и выключатель у правого края */
 .row.toggle { grid-template-columns: 1fr auto; position: relative; }
@@ -490,7 +693,51 @@ input[type=range]:focus-visible { outline-offset: 0; border-radius: 4px; }
   transition: opacity .12s, visibility .12s;
 }
 .row:has(.badge:hover) .tip, .row:has(.badge:focus-visible) .tip { visibility: visible; opacity: 1; }
-.row output { font-size: 13px; color: var(--muted); text-align: end; }
+/* Значение остаётся на месте, двигается только заливка активной кнопки. */
+.drift-value {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border: 0;
+  border-radius: 20px;
+  padding: 0 5px;
+  height: 24px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+  white-space: nowrap;
+  cursor: pointer;
+}
+[dir=rtl] .drift-value { text-align: left; }
+#bass-out { width: 50px; justify-self: end; padding-inline: 3px; }
+.drift-value:is(:hover, :focus-visible, [aria-pressed="true"]) {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+}
+.drift-value[aria-pressed="true"]::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 -100% -6px 0;
+  background: currentColor;
+  opacity: .16;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 30' preserveAspectRatio='none'%3E%3Cpath d='M0 13Q11 4 22 13T44 13V30H0Z'/%3E%3C/svg%3E") repeat-x 0 0 / 50% 100%;
+  animation: drift-fill 5s ease-in-out infinite alternate;
+}
+.lite .drift-value[aria-pressed="true"]::before { animation: none; }
+@keyframes drift-fill {
+  from { transform: translate(0, 3px); }
+  to { transform: translate(-50%, -3px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .drift-value[aria-pressed="true"]::before { animation: none; }
+}
+@media (max-width: 340px) {
+  .row.extra { column-gap: 6px; grid-template-columns: 100px minmax(0, 1fr) 24px 44px; }
+}
+
 
 /* ---------- второстепенное: стиль, язык, сброс, клавиши ---------- */
 footer {
@@ -589,13 +836,13 @@ footer {
 }
 @media (prefers-reduced-motion: reduce) { #backdrop::after { animation: none; } }
 /* панель в студии (?lite): без волны, пластинки и зерна – только кнопки и ручки */
-.lite .wave, .lite .platter { display: none; }
-.lite .deck { grid-template-columns: 1fr; }
+.lite .wave, .lite .platter, .lite .wave-hint { display: none; }
+.lite .now { grid-template-columns: 0 minmax(0, 1fr) auto; }
 .lite #backdrop::after { animation: none; }
 
 /* ---------- языки ---------- */
-/* ползунки, шкала, волна и прогресс всегда слева направо, как на любом плеере */
-input[type=range], .scale, .progress, .wave { direction: ltr; }
+/* Ползунки и шкала всегда слева направо, как на любом плеере */
+input[type=range], .scale { direction: ltr; }
 
 /* ---------- мини-плеер поверх всех окон ---------- */
 body.mini { max-width: none; padding: 10px 14px 12px; }

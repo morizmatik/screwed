@@ -1,12 +1,19 @@
 // Общие настройки для панели, фонового скрипта и content script (хранятся в chrome.storage.local)
 const SCREWED_DEFAULTS = {
-  speed: 0.8,    // базовая скорость (на шкале отмечена сердечком — так звучит удачнее всего); тон всегда падает вместе с ней, как на пластинке
+  speed: 0.8,    // базовая скорость (на шкале отмечена сердечком — так звучит удачнее всего)
   chewAmt: 0.15, // жевание плёнки, 0..1 (0 — выключено); 15% тоже отмечены сердечком
-  tone: 0.4,     // «тёмный» lowpass, 0..1; 40% отмечены сердечком
-  noise: 0.3,    // шум эфира: редкие «потери волны» с шипением и треском, 0..1 (0 — выключено); 30% — сердечко
+  tone: 0.4,     // «тёмный» lowpass, 0..1.5; 40% отмечены сердечком
+  noise: 0,      // шум эфира — дополнительный эффект
   reverb: 0.1,   // реверб, 0..1 (0 — выключен); 10% — сердечко, как в пресете «по умолчанию» (решение автора)
+  ambience: 'rain', ambienceVolume: 0,
+  texture: 'vinyl', textureVolume: 0,
+  warmth: 0,     // насыщение плёнки
+  chorus: 0, radio: 0, phaser: 0, bitcrusher: 0, tremolo: 0,
+  trunk: 0, highPass: 0, lofiTape: 0,
+  bass: 0,       // −1..1, поправка к автоматической полке
+  echo: 0,       // ритмическое эхо независимо от чопов
+  orbit: 0,      // движение в наушниках (8D)
   wall: 0,       // «из-за стены», 0..1 (0 — выключен); по умолчанию выключен, пока автор не послушал
-  vinyl: false,  // винил-треск: редкие щелчки и шелест поверхности пластинки, фиксированный тихий уровень; по умолчанию выключен, пока автор не послушал
   glitch: 0,     // сбой: редкие микро-повторы, как у старой плёнки; кнопка в три ступени – 0, x1 (0.34), x2 (0.67), x3 (1), см. SCREWED_GLITCH_LEVELS; по умолчанию выключен, пока автор не послушал
   adSkip: false, // перемотка рекламы: пока в плеере идёт реклама, она крутится на максимальной скорости без звука; выключена, пока автор не проверил на живом YouTube
   chop: false,   // чопы и эхо в ритм: включены или нет
@@ -39,36 +46,88 @@ const SCREWED_DEFAULTS = {
   lang: 'auto',  // язык интерфейса: auto — как у браузера
 };
 
+const SCREWED_AMBIENCES = Object.freeze(['rain', 'cafe', 'sea', 'train', 'city']);
+
+const SCREWED_TEXTURES = Object.freeze(['vinyl', 'dusty', 'cassette', 'static', 'projector', 'pink', 'brown']);
+
+// Начальная сила только при первом добавлении. Ноль на ручке не убирает строку.
+const SCREWED_EXTRA_LEVELS = Object.freeze({
+  noise: 0.3, warmth: 0.25, bass: 0.2, echo: 0.15, orbit: 0.35, wall: 0.25,
+  chorus: 0.35, radio: 0.55, phaser: 0.35, bitcrusher: 0.3, tremolo: 0.35,
+  trunk: 0.55, highPass: 0.5, lofiTape: 0.4,
+});
+const SCREWED_EXTRAS = Object.freeze(Object.keys(SCREWED_EXTRA_LEVELS));
+
+// У тона сохраняем прежний ключ и его звучание. Остальные ручки изначально статичны.
+const SCREWED_DRIFT_RANGES = Object.freeze(['chewAmt', 'tone', ...SCREWED_EXTRAS, 'reverb', 'ambienceVolume', 'textureVolume']);
+const screwedDriftKey = id => id === 'tone' ? 'drift' : id + 'Drift';
+const SCREWED_DRIFT_DEFAULTS = Object.freeze(Object.fromEntries(
+  SCREWED_DRIFT_RANGES.filter(id => id !== 'tone').map(id => [screwedDriftKey(id), false])
+));
+Object.assign(SCREWED_DEFAULTS, SCREWED_DRIFT_DEFAULTS);
+
+// В старых настройках и пресетах нет списка, но «Из-за стены» уже мог звучать.
+function screwedEffectOrder(s) {
+  const order = Array.isArray(s.effectOrder) ? s.effectOrder.filter(k => SCREWED_EXTRAS.includes(k)) : [];
+  return [...new Set([...order, ...SCREWED_EXTRAS.filter(k => s[k])])];
+}
+
 // ---------- пресеты ----------
 // Пресет – набор значений всех ручек эффекта (не трогает сайты и язык), применяется одним действием.
 // i18n – ключ названия в i18n.js. Активным считается пресет, у которого все значения совпали с текущими.
 const SCREWED_PRESETS = [
-  { id: 'default', i18n: 'presetHeart', desc: 'presetDescHeart', icon: 'heart', values: { speed: 0.8, chewAmt: 0.15, tone: 0.4, noise: 0.3, reverb: 0.1, wall: 0, vinyl: false, glitch: 0, chop: false, drift: true } },
-  { id: 'radio', i18n: 'presetRadio', desc: 'presetDescRadio', icon: 'radio', values: { speed: 1, chewAmt: 0.1, tone: 0.7, noise: 0.8, reverb: 0, wall: 0, vinyl: false, glitch: 0, chop: false, drift: false } },
-  { id: 'tape', i18n: 'presetTape', desc: 'presetDescTape', icon: 'tape', values: { speed: 0.9, chewAmt: 0.5, tone: 0.5, noise: 0.3, reverb: 0.15, wall: 0, vinyl: false, glitch: 0, chop: false, drift: true } },
-  { id: 'chopped', i18n: 'presetChop', desc: 'presetDescChop', values: { speed: 0.7, chewAmt: 0, tone: 0, noise: 0, reverb: 0, wall: 0, vinyl: false, glitch: 0, chop: true, drift: false } },
-  { id: 'glitch', i18n: 'presetGlitch', desc: 'presetDescGlitch', icon: 'glitch', values: { speed: 0.75, chewAmt: 0.1, tone: 0.8, noise: 0.6, reverb: 0, wall: 0, vinyl: false, glitch: 0.67, chop: true, drift: false } },
-  { id: 'slowed', i18n: 'presetSlowed', desc: 'presetDescSlowed', values: { speed: 0.8, chewAmt: 0, tone: 0.4, noise: 0, reverb: 0.4, wall: 0, vinyl: false, glitch: 0, chop: false, drift: false } },
-  { id: 'background', i18n: 'presetBackground', desc: 'presetDescBg', values: { speed: 0.8, chewAmt: 0.2, tone: 1, noise: 0.5, reverb: 0.1, wall: 0, vinyl: false, glitch: 0, chop: false, drift: true } },
-  { id: 'dream', i18n: 'presetDream', desc: 'presetDescDream', values: { speed: 0.8, chewAmt: 0.05, tone: 0.9, noise: 0.3, reverb: 0.9, wall: 0, vinyl: false, glitch: 0, chop: false, drift: true } },
+  { id: 'default', i18n: 'presetHeart', desc: 'presetDescHeart', icon: 'heart', values: { speed: 0.8, chewAmt: 0.15, tone: 0.4, noise: 0, reverb: 0.1, wall: 0, glitch: 0, chop: false, drift: true } },
+  { id: 'slowed', i18n: 'presetSlowed', desc: 'presetDescSlowed', values: { speed: 0.8, chewAmt: 0, tone: 0.4, noise: 0, reverb: 0.4, wall: 0, glitch: 0, chop: false, drift: false } },
+  { id: 'radio', i18n: 'presetRadio', desc: 'presetDescRadio', icon: 'radio', values: { speed: 1, chewAmt: 0.1, tone: 0.7, noise: 0.8, reverb: 0, wall: 0, glitch: 0, chop: false, drift: false } },
+  { id: 'tape', i18n: 'presetTape', desc: 'presetDescTape', icon: 'tape', values: { speed: 0.9, chewAmt: 0.5, tone: 0.5, noise: 0.3, reverb: 0.15, wall: 0, glitch: 0, chop: false, drift: true } },
+  { id: 'chopped', i18n: 'presetChop', desc: 'presetDescChop', values: { speed: 0.7, chewAmt: 0, tone: 0, noise: 0, reverb: 0, wall: 0, glitch: 0, chop: true, drift: false } },
+  { id: 'glitch', i18n: 'presetGlitch', desc: 'presetDescGlitch', icon: 'glitch', values: { speed: 0.75, chewAmt: 0.1, tone: 0.8, noise: 0.6, reverb: 0, wall: 0, glitch: 0.67, chop: true, drift: false } },
+  { id: 'background', i18n: 'presetBackground', desc: 'presetDescBg', values: { speed: 0.8, chewAmt: 0.2, tone: 1, noise: 0.5, reverb: 0.1, wall: 0, glitch: 0, chop: false, drift: true } },
+  { id: 'dream', i18n: 'presetDream', desc: 'presetDescDream', values: { speed: 0.8, chewAmt: 0.05, tone: 0.9, noise: 0.3, reverb: 0.9, wall: 0, glitch: 0, chop: false, drift: true } },
 ];
 
+// В старых настройках пустое имя отключало фон даже при ненулевой громкости.
+// Винил был отдельным переключателем с фиксированным усилением 0.2.
+function screwedLayers(s) {
+  const hasAmbience = SCREWED_AMBIENCES.includes(s.ambience);
+  const hasTexture = SCREWED_TEXTURES.includes(s.texture);
+  return {
+    ambience: hasAmbience ? s.ambience : SCREWED_DEFAULTS.ambience,
+    ambienceVolume: hasAmbience ? s.ambienceVolume ?? 0.25 : 0,
+    texture: hasTexture ? s.texture : SCREWED_DEFAULTS.texture,
+    textureVolume: s.textureVolume ?? (s.vinyl ? 0.2 : 0),
+  };
+}
+
+function screwedPresetSettings(preset) {
+  const values = { ...SCREWED_DRIFT_DEFAULTS, ...preset.values, ...screwedLayers(preset.values) };
+  delete values.vinyl;
+  delete values.preservePitch;
+  for (const key of SCREWED_EXTRAS) values[key] ??= 0;
+  return { ...values, effectOrder: screwedEffectOrder(values) };
+}
+
 function screwedPresetActive(preset, s) {
-  return Object.entries(preset.values).every(([k, v]) =>
-    typeof v === 'boolean' ? !!s[k] === v : Math.abs(s[k] - v) < 0.005);
+  const values = screwedPresetSettings(preset);
+  // Сравниваем звук. Выбор беззвучного слоя и порядок ручек не меняют его.
+  return Object.entries(values).every(([k, v]) => {
+    if (k === 'effectOrder' || ((k === 'ambience' || k === 'texture') && !values[k + 'Volume'])) return true;
+    return typeof v === 'number' ? Math.abs(s[k] - v) < 0.005 : s[k] === v;
+  });
 }
 
 // Свои пресеты: список { id, name, values } в chrome.storage.local под ключом userPresets.
-// Не входят в SCREWED_DEFAULTS, чтобы «Сброс» их не стирал. Делиться ими можно обычной ссылкой «Поделиться»:
-// код в ней несёт те же ручки, что и пресет.
+// Не входят в SCREWED_DEFAULTS, чтобы «Сброс» их не стирал. Окружение, текстура и «стена» остаются локальными.
 const SCREWED_USER_PRESETS_KEY = 'userPresets';
 const SCREWED_USER_PRESETS_MAX = 6;
 const SCREWED_USER_PRESET_NAME_MAX = 16;
 
 // значения ручек из текущих настроек (без сайтов и языка)
 function screwedPresetValues(s) {
-  const out = {};
-  for (const k of Object.keys(SCREWED_PRESETS[0].values)) out[k] = s[k];
+  const out = screwedLayers(s);
+  for (const k of [...Object.keys(SCREWED_PRESETS[0].values), ...SCREWED_EXTRAS]) out[k] = s[k];
+  for (const key of Object.keys(SCREWED_DRIFT_DEFAULTS)) out[key] = !!s[key];
+  out.effectOrder = screwedEffectOrder(s);
   return out;
 }
 
@@ -135,9 +194,8 @@ function screwedParseCode(code) {
     if (!m) return null;
     const n = Number(m[2]);
     if (m[1] === 's') out.speed = Math.min(1.5, Math.max(0.3, n / 100));
-    // 'p' (тон вниз) был в старых ссылках; теперь тон падает всегда — просто пропускаем
     if (m[1] === 'c') out.chewAmt = Math.min(1, n / 100);
-    if (m[1] === 't') out.tone = Math.min(1, n / 100);
+    if (m[1] === 't') out.tone = Math.min(1.5, n / 100);
     if (m[1] === 'd') out.chop = n > 0;
     if (m[1] === 'w') out.drift = n > 0;
     if (m[1] === 'n') out.noise = Math.min(1, n / 100);
@@ -207,11 +265,21 @@ function screwedReadUrl(href) {
 // настройки: выключенное жевание — это сила 0; сами ключи больше не нужны.
 function screwedMigrate() {
   // 'on' был общим выключателем для всех вкладок; с 0.13 расширение включается по вкладкам.
-  // 'vinylMode' – режим винил-треска (убран): теперь треск просто включён или выключен, а vinyl из числа стал флагом.
-  // 'sweep' — плавающий тон по тактам из 0.14.0–0.14.1; теперь он не привязан к ритму (drift).
-  chrome.storage.local.get(['chew', 'pitch', 'siteTheme', 'on', 'sweep', 'vinylMode'], old => {
-    if (old.chew === false) chrome.storage.local.set({ chewAmt: 0 });
-    const stale = Object.keys(old);
+  const obsolete = ['chew', 'pitch', 'preservePitch', 'siteTheme', 'on', 'sweep', 'vinylMode', 'vinyl'];
+  chrome.storage.local.get([...obsolete, 'ambience', 'ambienceVolume', 'texture', 'textureVolume'], old => {
+    const patch = {};
+    if (old.chew === false) patch.chewAmt = 0;
+    const layers = screwedLayers(old);
+    if (!old.ambience || old.ambienceVolume == null) {
+      patch.ambience = layers.ambience;
+      patch.ambienceVolume = layers.ambienceVolume;
+    }
+    if (old.vinyl && old.textureVolume == null) {
+      patch.texture = layers.texture;
+      patch.textureVolume = layers.textureVolume;
+    }
+    if (Object.keys(patch).length) chrome.storage.local.set(patch);
+    const stale = obsolete.filter(key => key in old);
     if (stale.length) chrome.storage.local.remove(stale);
   });
 }
@@ -223,9 +291,9 @@ const SCREWED_MSG = Object.freeze({
   hello: 'screwed:hello', status: 'screwed:status', statusRequest: 'screwed:status-request',
   monitor: 'screwed:monitor', glitch: 'screwed:glitch', presence: 'screwed:presence',
   presenceRequest: 'screwed:presence-request', frameLeft: 'screwed:frame-left',
-  panelClosed: 'screwed:panel-closed',
+  panelClosed: 'screwed:panel-closed', ambience: 'screwed:ambience',
 });
-const SCREWED_RANGES = Object.freeze(['speed', 'chewAmt', 'tone', 'noise', 'wall', 'reverb']);
+const SCREWED_RANGES = Object.freeze(['speed', ...SCREWED_DRIFT_RANGES]);
 
 function screwedValidControl(cmd) {
   switch (cmd.action) {
@@ -243,7 +311,7 @@ function screwedValidPreview(patch) {
   return keys.length > 0 && keys.every(key => {
     const n = patch[key];
     return SCREWED_RANGES.includes(key) && Number.isFinite(n) &&
-      (key === 'speed' ? n >= 0.3 && n <= 1.5 : n >= 0 && n <= 1);
+      (key === 'speed' ? n >= 0.3 && n <= 1.5 : n >= (key === 'bass' ? -1 : 0) && n <= (key === 'tone' ? 1.5 : 1));
   });
 }
 
@@ -259,6 +327,8 @@ function screwedValidMonitor(m) {
   return typeof m.paused === 'boolean' && Number.isFinite(m.t) && Number.isFinite(m.rate) &&
     (m.d === null || Number.isFinite(m.d)) && (!m.scratching || Number.isFinite(m.shift)) &&
     (m.kick == null || Number.isFinite(m.kick)) &&
+    (m.spectrum == null || (Array.isArray(m.spectrum) && m.spectrum.length === 10 &&
+      m.spectrum.every(v => Number.isInteger(v) && v >= 0 && v <= 255))) &&
     Array.isArray(m.peaks) && m.peaks.every(Number.isFinite);
 }
 
